@@ -1,71 +1,50 @@
-# clube-de-xadrez — App de Desktop
+<a name="topo"></a>
+# clube-de-xadrez
 
-Jogo de xadrez com bot, livro de aberturas, revisão de partida e empacotado como app
-de desktop com Electron.
+Jogo de xadrez para desktop (Electron): bot com 4 níveis, livro de aberturas com ~810 linhas, análise de partidas
+e histórico com revisão. Roda no **Windows**, **Linux** e **macOS**.
 
-## O que tem
+## Índice
 
-**Jogar**
-- Bot com 4 níveis e dois estilos:
-  - **Humano** (padrão): joga como uma pessoa — varia os lances, prefere capturas/desenvolvimento/roque,
-    às vezes escolhe o 2º ou 3º melhor lance, tem deslizes plausíveis nos níveis baixos, esquece a teoria
-    cedo, nem sempre enxerga um mate, e demora mais em posições complicadas (menos em recapturas e
-    lances óbvios). Os níveis correspondem a ≈ 800 / 1200 / 1600 / 2000 de Elo.
-  - **Máquina**: sempre o melhor lance que a busca encontra (aprofundamento iterativo + quiescence).
-- **Nomes de aberturas** em tempo real: ECO, nome em português, descrição, se você ainda está
-  "dentro do livro" ou em que lance saiu dele, e as **continuações do livro** (clique para jogar).
-  Reconhece transposições (a detecção é por posição, não pela ordem dos lances).
-- **Digitar lances**: `e4`, `Cf3`, `O-O`, `exd5`, `e7e8=D` ou coordenadas `e2e4`.
-- **Livro v1.11**: as 10 famílias mais jogadas (Siciliana, Ruy Lopez, Gambito da Dama/Eslava, Francesa, Caro-Kann,
-  Italiano, Índia do Rei, Inglesa, Escandinava e Londres) ganharam variantes e continuações; cada bloco de adições
-  fica comentado em `OPENINGS`.
-- **Livro v1.12**: mais 10 famílias (Escocesa, Petrov, Nimzo-Índia, Catalã, Pirc/Moderna, Grünfeld, Índia da Dama/Bogo-Índia,
-  Holandesa, Alekhine e Benoni/Benko) com 117 variantes novas, no bloco `ADIÇÕES v1.12` de `OPENINGS`.
-- **Livro v1.13**: mais 10 famílias (Gambito do Rei, Vienense, Trompowsky, Colle, Réti, Philidor, Bird, Larsen,
-  Gambito Letão e Semi-Eslava Meran) com variantes e continuações novas, no bloco `ADIÇÕES v1.13` de `OPENINGS`.
-  Próximas famílias sugeridas: Siciliana (mais linhas), Defesa Escandinava/Alekhine (aprofundar), Budapeste, Inglesa (aprofundar),
-  Catalã (aprofundar), Eslava e Gambito Evans.
-- **Livro v1.14**: mais 10 famílias (Taimanov, Kan, Sveshnikov, Ruy Lopez, Alapin, Ponziani, Veresov, Ataque Torre,
-  Chigorin, Tarrasch e Leningrado) com 21 linhas novas, no bloco `ADIÇÕES v1.14` de `OPENINGS`.
-- **Temas visuais**: cinco paletas (fósforo, âmbar, gelo, violeta e papel) trocadas pelos quadradinhos de cor ao lado das
-  abas; a escolha fica no `localStorage` (`xadrez-tema`). As cores vivem em variáveis CSS, no bloco `IDENTIDADE v2` do
-  `<style>`.
-- **Mini gráfico nas continuações** (painel *abertura*, aba jogar): sob cada lance do livro há uma barrinha com o peso dele
-  contra os outros lances possíveis na posição (nº de linhas do livro que passam por ele ÷ total). O lance mais frequente
-  fica em dourado; o `title` do chip mostra "N de M linhas". É a frequência **dentro do livro do app**, não estatística de partidas reais.
-- **Histórico de lances com abertura**: sob a linha em que uma abertura é reconhecida aparece `ECO nome`
-  (ex.: `C40 Gambito Elefante`); a consulta é a mesma do painel (por posição, então transposições contam).
-- Revisão da partida: clique nos lances do histórico ou use ← → Home End; `F` gira o tabuleiro.
-- Dica de melhor jogada com avaliação e até 2 alternativas.
-- Regras completas: roque, en passant, promoção, mate, afogamento, **repetição tripla,
-  regra dos 50 lances e material insuficiente**.
-- Desfazer, desistir, copiar/baixar **PGN** (com ECO e abertura) e copiar **FEN**.
-- **Histórico de partidas**: toda partida concluída (mate, empate ou desistência) é salva sozinha no
-  `localStorage` (`clubeXadrez.history`) com jogadores, resultado, data, duração, modo, controle de tempo
-  (`none`, o app não tem relógio), PGN, lances e a posição (FEN) após cada lance. API no console:
-  `GameHistory.list()`, `.get(id)`, `.remove(id)`.
-- Notação em português (C, B, T, D, R) ou inglesa (N, B, R, Q, K). As preferências ficam salvas.
+- [Começo rápido](#começo-rápido)
+- [Instalar no Windows e Linux](#instalar-no-windows-e-linux)
+- [O que tem](#o-que-tem) — jogar · aberturas · visual e temas
+- [Análise de partidas](#análise-de-partidas)
+- [Histórico e revisão de partidas](#histórico-e-revisão-de-partidas)
+- [Testes](#testes)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Personalizar](#personalizar) — adicionar aberturas, ajustar o bot
+- [Histórico do livro de aberturas](#histórico-do-livro-de-aberturas)
 
-**Aberturas** (aba): ~790 linhas em **árvore de variações** (cada linha nasce da linha-mãe), com descrição e
-plano/ideias, categorias (abertas, semiabertas, siciliana, indianas, fechadas, flancos), busca por nome, ECO ou
-lances, **favoritos** (salvos no app) e navegação lance a lance (botões, clique nos lances, ← → Home End, F gira).
-"Jogar de brancas/pretas" carrega a linha no tabuleiro e o bot continua dali. O **modo treino** deixa você jogar
-a linha no tabuleiro: lances fora da linha são recusados e contados como erro; há dica em dois níveis (peça, depois lance).
+## Começo rápido
 
-**Visual**: tema "terminal hacker clean" (fundo `#090c0a`, fonte monoespaçada, verde-fósforo discreto, títulos e
-botões em minúsculas) e peças desenhadas em SVG puro (`<symbol id="pc-p|n|b|r|q|k">`), sem depender de fontes.
-
-## Instalar e abrir (Windows e Linux)
-
-Há dois caminhos: **instalar o app pronto** (se você já tem o instalador) ou **gerar o instalador a partir do código**.
-Gerar exige [Node.js](https://nodejs.org) (versão LTS) e Git; o instalador de cada sistema precisa ser gerado **nele mesmo**.
+Precisa de [Node.js](https://nodejs.org) (LTS) e Git.
 
 ```bash
 git clone https://github.com/migzai-g/Clube-de-Xadrez.git
 cd Clube-de-Xadrez
 npm install
-npm run dist        # o resultado aparece em dist/
+npm start          # abre o app
+npm test           # roda os testes do engine (não precisa de npm install)
 ```
+
+Quer um instalador em vez de rodar pelo código? Veja a próxima seção.
+
+[↑ índice](#topo)
+
+## Instalar no Windows e Linux
+
+O instalador de cada sistema precisa ser gerado **nele mesmo**. Depois do "Começo rápido":
+
+```bash
+npm run dist       # o resultado aparece em dist/
+```
+
+| Sistema | Arquivo gerado | Observação |
+|---|---|---|
+| Windows | `.exe` (instalador NSIS) | SmartScreen pode avisar: o app não é assinado |
+| Linux | `.AppImage` | precisa de FUSE 2 |
+| macOS | `.dmg` | gerar num Mac |
 
 ### Windows
 
@@ -94,16 +73,58 @@ sudo dnf install fuse-libs     # Fedora
 ```
 
 4. Se o Electron reclamar do sandbox (comum em alguns kernels e containers), rode com `--no-sandbox`.
-5. Sem instalar nada, dá para só jogar: `npm install && npm start` (veja a seção abaixo).
+5. Sem instalar nada, dá para só jogar: `npm install && npm start` (veja o [Começo rápido](#começo-rápido)).
 
-## Rodar em modo desenvolvimento
+[↑ índice](#topo)
 
-Requer [Node.js](https://nodejs.org) instalado (qualquer versão recente).
+## O que tem
 
-```bash
-npm install
-npm start
-```
+### Jogar
+
+- Bot com 4 níveis e dois estilos:
+  - **Humano** (padrão): joga como uma pessoa — varia os lances, prefere capturas/desenvolvimento/roque,
+    às vezes escolhe o 2º ou 3º melhor lance, tem deslizes plausíveis nos níveis baixos, esquece a teoria
+    cedo, nem sempre enxerga um mate, e demora mais em posições complicadas (menos em recapturas e
+    lances óbvios). Os níveis correspondem a ≈ 800 / 1200 / 1600 / 2000 de Elo.
+  - **Máquina**: sempre o melhor lance que a busca encontra (aprofundamento iterativo + quiescence).
+- **Nomes de aberturas** em tempo real: ECO, nome em português, descrição, se você ainda está
+  "dentro do livro" ou em que lance saiu dele, e as **continuações do livro** (clique para jogar).
+  Reconhece transposições (a detecção é por posição, não pela ordem dos lances).
+- **Digitar lances**: `e4`, `Cf3`, `O-O`, `exd5`, `e7e8=D` ou coordenadas `e2e4`.
+- **Mini gráfico nas continuações** (painel *abertura*, aba jogar): sob cada lance do livro há uma barrinha com o peso dele
+  contra os outros lances possíveis na posição (nº de linhas do livro que passam por ele ÷ total). O lance mais frequente
+  fica em dourado; o `title` do chip mostra "N de M linhas". É a frequência **dentro do livro do app**, não estatística de partidas reais.
+- **Histórico de lances com abertura**: sob a linha em que uma abertura é reconhecida aparece `ECO nome`
+  (ex.: `C40 Gambito Elefante`); a consulta é a mesma do painel (por posição, então transposições contam).
+- Revisão da partida: clique nos lances do histórico ou use ← → Home End; `F` gira o tabuleiro.
+- Dica de melhor jogada com avaliação e até 2 alternativas.
+- Regras completas: roque, en passant, promoção, mate, afogamento, **repetição tripla,
+  regra dos 50 lances e material insuficiente**.
+- Desfazer, desistir, copiar/baixar **PGN** (com ECO e abertura) e copiar **FEN**.
+- **Histórico de partidas**: toda partida concluída (mate, empate ou desistência) é salva sozinha no
+  `localStorage` (`clubeXadrez.history`) com jogadores, resultado, data, duração, modo, controle de tempo
+  (`none`, o app não tem relógio), PGN, lances e a posição (FEN) após cada lance. API no console:
+  `GameHistory.list()`, `.get(id)`, `.remove(id)`.
+- Notação em português (C, B, T, D, R) ou inglesa (N, B, R, Q, K). As preferências ficam salvas.
+
+### Aberturas
+
+**Aberturas** (aba): ~810 linhas em **árvore de variações** (cada linha nasce da linha-mãe), com descrição e
+plano/ideias, categorias (abertas, semiabertas, siciliana, indianas, fechadas, flancos), busca por nome, ECO ou
+lances, **favoritos** (salvos no app) e navegação lance a lance (botões, clique nos lances, ← → Home End, F gira).
+"Jogar de brancas/pretas" carrega a linha no tabuleiro e o bot continua dali. O **modo treino** deixa você jogar
+a linha no tabuleiro: lances fora da linha são recusados e contados como erro; há dica em dois níveis (peça, depois lance).
+
+### Visual e temas
+
+**Visual**: tema "terminal hacker clean" (fundo `#090c0a`, fonte monoespaçada, verde-fósforo discreto, títulos e
+botões em minúsculas) e peças desenhadas em SVG puro (`<symbol id="pc-p|n|b|r|q|k">`), sem depender de fontes.
+
+- **Temas visuais**: cinco paletas (fósforo, âmbar, gelo, violeta e papel) trocadas pelos quadradinhos de cor ao lado das
+  abas; a escolha fica no `localStorage` (`xadrez-tema`). As cores vivem em variáveis CSS, no bloco `IDENTIDADE v2` do
+  `<style>`.
+
+[↑ índice](#topo)
 
 ## Análise de partidas
 
@@ -160,7 +181,9 @@ Pensado para ser raro: em partidas do bot, ≈ 1 `grande` a cada 200–300 lance
 Limites: na profundidade 4 a busca é rasa, então só sacrifícios cujo ganho aparece em ~4 lances são vistos
 (`depth: 5` enxerga mais). Os relatórios salvos pela versão anterior (`v: 1`) são refeitos sozinhos ao rodar de novo.
 
-## Histórico e revisão de partidas (aba "partidas")
+[↑ índice](#topo)
+
+## Histórico e revisão de partidas
 
 Só interface: lê `GameHistory` (partidas salvas) e `GameAnalysis` (relatório por lance) e desenha. Nenhuma nota, classe ou
 avaliação é calculada na tela — o motor, o livro, o histórico e as regras de classificação não foram alterados. O código fica
@@ -189,7 +212,9 @@ A análise abre sozinha se a partida ainda não foi analisada (Web Worker, progr
 navega enquanto isso). O relatório fica no cache (`clubeXadrez.analysis`); "reanalisar" refaz. Sair da revisão não cancela
 uma análise em andamento; abrir outra partida cancela a anterior (uma análise por vez).
 
-## Testes do engine
+[↑ índice](#topo)
+
+## Testes
 
 ```bash
 npm test
@@ -201,23 +226,12 @@ regras de empate, notação SAN e o bot (mate em 1, uso do livro), o histórico 
 O teste de interface da análise (Worker, progresso, cache): `python3 test/analysis-ui.test.py`.
 O teste de interface do histórico e da revisão (lista, filtros, navegação, gráfico, destaques): `python3 test/games-ui.test.py`.
 
-## Gerar o instalador (.exe / .AppImage / .dmg)
+[↑ índice](#topo)
 
-```bash
-npm run dist
-```
-
-Os arquivos gerados aparecem na pasta `dist/`. Rode esse comando no mesmo
-sistema operacional do instalador que você quer gerar:
-
-- No Windows, `npm run dist` gera um instalador `.exe` (NSIS).
-- No Linux, gera um `.AppImage`.
-- No macOS, gera um `.dmg`.
-
-## Estrutura
+## Estrutura do projeto
 
 ```
-desktop-app/
+Clube-de-Xadrez/
 ├── main.js            → processo principal do Electron (abre a janela)
 ├── package.json       → config do app e do electron-builder
 ├── app/
@@ -233,7 +247,9 @@ desktop-app/
 Dentro do `app/index.html`, o trecho entre `/*@@ENGINE-START@@*/` e `/*@@ENGINE-END@@*/` é o engine
 (regras, busca, livro de aberturas, bot) e é o que os testes carregam. Depois vem a interface.
 
-### Mexendo no que importa
+[↑ índice](#topo)
+
+## Personalizar
 
 - **Adicionar aberturas**: edite a lista `OPENINGS` (bloco `ADIÇÕES`, no fim da lista) — uma linha por abertura:
   `[ECO, nome, lances em SAN inglês, descrição, plano]`. Descrição e plano são opcionais (herdados da linha-mãe).
@@ -243,3 +259,24 @@ Dentro do `app/index.html`, o trecho entre `/*@@ENGINE-START@@*/` e `/*@@ENGINE-
   terminarem na mesma posição. Se mudar o total de linhas, atualize o número em `test/ui.test.py` (`contagem`).
 - **Ajustar o jeito humano do bot**: `HUMAN_PROFILE` (profundidade, janela de candidatos,
   temperatura, chance de deslize, visão de mate, quanto da teoria segue).
+
+[↑ índice](#topo)
+
+## Histórico do livro de aberturas
+
+<details>
+<summary>Ver o que cada versão do livro adicionou (v1.11 a v1.14)</summary>
+
+- **Livro v1.11**: as 10 famílias mais jogadas (Siciliana, Ruy Lopez, Gambito da Dama/Eslava, Francesa, Caro-Kann,
+  Italiano, Índia do Rei, Inglesa, Escandinava e Londres) ganharam variantes e continuações; cada bloco de adições
+  fica comentado em `OPENINGS`.
+- **Livro v1.12**: mais 10 famílias (Escocesa, Petrov, Nimzo-Índia, Catalã, Pirc/Moderna, Grünfeld, Índia da Dama/Bogo-Índia,
+  Holandesa, Alekhine e Benoni/Benko) com 117 variantes novas, no bloco `ADIÇÕES v1.12` de `OPENINGS`.
+- **Livro v1.13**: mais 10 famílias (Gambito do Rei, Vienense, Trompowsky, Colle, Réti, Philidor, Bird, Larsen,
+  Gambito Letão e Semi-Eslava Meran) com variantes e continuações novas, no bloco `ADIÇÕES v1.13` de `OPENINGS`.
+  Próximas famílias sugeridas: Siciliana (mais linhas), Defesa Escandinava/Alekhine (aprofundar), Budapeste, Inglesa (aprofundar),
+  Catalã (aprofundar), Eslava e Gambito Evans.
+- **Livro v1.14**: mais 10 famílias (Taimanov, Kan, Sveshnikov, Ruy Lopez, Alapin, Ponziani, Veresov, Ataque Torre,
+  Chigorin, Tarrasch e Leningrado) com 21 linhas novas, no bloco `ADIÇÕES v1.14` de `OPENINGS`.
+
+</details>
