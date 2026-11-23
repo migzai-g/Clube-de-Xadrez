@@ -1,0 +1,38 @@
+{
+  "name": "clube-de-xadrez",
+  "version": "1.2.0",
+  "description": "Jogo de xadrez desktop com bot e modo dois jogadores",
+  "main": "main.js",
+  "author": "",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "test": "node test/engine.test.js && node test/history.test.js && node test/analysis.test.js"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.migzai.clubedexadrez",
+    "productName": "Clube de Xadrez",
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    }
+  }
+}
