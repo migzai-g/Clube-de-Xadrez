@@ -1008,7 +1008,9 @@
     .rv-left{position:static;max-width:calc(100vh - 150px);margin:0 auto;width:100%;}
   }
 
-  /* ===== IDENTIDADE v2: temas + visual terminal refinado (sobrescreve o acima) ===== */
+  /* ===== IDENTIDADE v2 — temas e visual terminal =====
+     Vem depois do CSS antigo e o sobrescreve. Para criar um tema novo: copie um bloco
+     [data-theme="..."], troque as cores e registre o nome na lista T do script de temas (fim do <body>). */
   :root,[data-theme="fosforo"]{
     --bg:#070a08; --bg2:#0a0f0c; --panel:#0b110d; --panel-line:#1d2c22;
     --ink:#c9e3d0; --ink-dim:#76907e; --light-sq:#27392e; --dark-sq:#101912; --board-border:#2f4637;
@@ -1046,12 +1048,12 @@
   }
 
   html,body{background:linear-gradient(170deg,var(--bg),var(--bg2));transition:background .25s;}
-  /* scanlines sutis */
+  /* linhas de varredura (efeito CRT discreto; quase invisíveis no tema papel) */
   body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:999;
     background:repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px);opacity:.35;}
   [data-theme="papel"] body::after{opacity:.05;}
 
-  /* cabeçalho / marca */
+  /* cabeçalho e marca: ~/ no título, cursor piscando e filete de destaque */
   header.top{border-bottom:1px solid var(--panel-line);position:relative;align-items:center;}
   header.top::after{content:'';position:absolute;left:0;bottom:-1px;width:120px;height:1px;background:var(--accent);box-shadow:0 0 8px var(--accent);}
   .brand{gap:14px;}
@@ -1067,14 +1069,14 @@
   .subtitle{font-size:12.5px;}
   .subtitle::before{content:'$ ';color:var(--accent);}
 
-  /* abas */
+  /* abas em estilo [ colchetes ] */
   .tab-btn{border:1px solid var(--panel-line);background:transparent;color:var(--ink-dim);font-weight:500;padding:8px 16px;}
   .tab-btn::before{content:'[ ';opacity:.45;} .tab-btn::after{content:' ]';opacity:.45;}
   .tab-btn:hover{border-color:var(--accent);color:var(--ink);}
   .tab-btn.active{background:rgba(var(--accent-rgb),.14);border-color:var(--accent);color:var(--accent-hi);
     box-shadow:0 0 12px rgba(var(--accent-rgb),.18);}
 
-  /* seletor de tema */
+  /* seletor de tema: quadradinhos de cor no cabeçalho */
   .theme-pick{display:flex;align-items:center;gap:7px;margin-left:14px;}
   .theme-pick span{font-size:11px;color:var(--ink-dim);}
   .theme-pick button{width:16px;height:16px;border-radius:2px;border:1px solid var(--panel-line);cursor:pointer;padding:0;
@@ -1082,7 +1084,7 @@
   .theme-pick button:hover{transform:translateY(-1px);}
   .theme-pick button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--c);}
 
-  /* tabuleiro: some a madeira marrom, entra moldura de terminal com cantos */
+  /* tabuleiro: moldura escura com cantos em colchete (substitui a madeira marrom) */
   .board-card{background:var(--panel);background-image:none;border:1px solid var(--panel-line);border-radius:3px;padding:16px;position:relative;
     box-shadow:0 0 28px rgba(var(--accent-rgb),.06);}
   .board-card::before,.board-card::after{content:'';position:absolute;width:14px;height:14px;border:2px solid var(--accent);pointer-events:none;}
@@ -1090,11 +1092,11 @@
   .board-card::after{bottom:-1px;right:-1px;border-left:0;border-top:0;}
   .board-frame{border:1px solid var(--board-border);box-shadow:0 0 0 1px var(--bg),0 0 18px rgba(var(--accent-rgb),.10);}
 
-  /* peças via variáveis */
+  /* peças: cores vêm do tema (--pw/--pb e seus contornos) */
   .pc.w{fill:var(--pw);stroke:var(--pw-line);color:var(--pw-line);}
   .pc.b{fill:var(--pb);stroke:var(--pb-line);color:var(--pb-line);}
 
-  /* painéis e botões via variáveis (antes tinham verde fixo) */
+  /* painéis, botões e chips: passam a usar o destaque do tema em vez do verde fixo */
   .panel,.btn,.step-btn,.chip{background:var(--panel);}
   .panel h3,.cap-label{color:var(--accent);}
   .btn:hover,.chip:hover,.btn-main.ghost:hover{border-color:var(--accent);}
@@ -5930,7 +5932,9 @@ newGame();
 
 </script>
 <script>
+/* Seletor de tema: aplica data-theme no <html> e guarda a escolha em localStorage ('xadrez-tema'). */
 (function(){
+  // [id, cor do quadradinho, nome]
   var T=[['fosforo','#3fb062','fósforo'],['ambar','#e0a030','âmbar'],['gelo','#3ca8d8','gelo'],['violeta','#9a6cf0','violeta'],['papel','#d9d0b6','papel']];
   var box=document.getElementById('theme-pick'),cur='fosforo';
   try{cur=localStorage.getItem('xadrez-tema')||cur;}catch(e){}

@@ -25,6 +25,11 @@ de desktop com Electron.
   Gambito Letão e Semi-Eslava Meran) com variantes e continuações novas, no bloco `ADIÇÕES v1.13` de `OPENINGS`.
   Próximas famílias sugeridas: Siciliana (mais linhas), Defesa Escandinava/Alekhine (aprofundar), Budapeste, Inglesa (aprofundar),
   Catalã (aprofundar), Eslava e Gambito Evans.
+- **Livro v1.14**: mais 10 famílias (Taimanov, Kan, Sveshnikov, Ruy Lopez, Alapin, Ponziani, Veresov, Ataque Torre,
+  Chigorin, Tarrasch e Leningrado) com 21 linhas novas, no bloco `ADIÇÕES v1.14` de `OPENINGS`.
+- **Temas visuais**: cinco paletas (fósforo, âmbar, gelo, violeta e papel) trocadas pelos quadradinhos de cor ao lado das
+  abas; a escolha fica no `localStorage` (`xadrez-tema`). As cores vivem em variáveis CSS, no bloco `IDENTIDADE v2` do
+  `<style>`.
 - **Mini gráfico nas continuações** (painel *abertura*, aba jogar): sob cada lance do livro há uma barrinha com o peso dele
   contra os outros lances possíveis na posição (nº de linhas do livro que passam por ele ÷ total). O lance mais frequente
   fica em dourado; o `title` do chip mostra "N de M linhas". É a frequência **dentro do livro do app**, não estatística de partidas reais.
@@ -50,12 +55,52 @@ a linha no tabuleiro: lances fora da linha são recusados e contados como erro; 
 **Visual**: tema "terminal hacker clean" (fundo `#090c0a`, fonte monoespaçada, verde-fósforo discreto, títulos e
 botões em minúsculas) e peças desenhadas em SVG puro (`<symbol id="pc-p|n|b|r|q|k">`), sem depender de fontes.
 
+## Instalar e abrir (Windows e Linux)
+
+Há dois caminhos: **instalar o app pronto** (se você já tem o instalador) ou **gerar o instalador a partir do código**.
+Gerar exige [Node.js](https://nodejs.org) (versão LTS) e Git; o instalador de cada sistema precisa ser gerado **nele mesmo**.
+
+```bash
+git clone https://github.com/migzai-g/Clube-de-Xadrez.git
+cd Clube-de-Xadrez
+npm install
+npm run dist        # o resultado aparece em dist/
+```
+
+### Windows
+
+1. Gere o instalador no próprio Windows (comando acima, no PowerShell ou no CMD).
+2. Abra `dist/Clube de Xadrez Setup <versão>.exe` e siga o assistente. Ele cria atalhos no Menu Iniciar e na Área de Trabalho.
+3. O app não é assinado digitalmente, então o SmartScreen pode avisar "o Windows protegeu seu computador":
+   clique em **Mais informações → Executar assim mesmo**.
+4. Para desinstalar: *Configurações → Aplicativos → Clube de Xadrez*.
+
+### Linux
+
+1. Gere o pacote no próprio Linux (comando acima). O arquivo sai como `dist/Clube de Xadrez-<versão>.AppImage`.
+2. Dê permissão de execução e abra:
+
+```bash
+chmod +x "dist/Clube de Xadrez-"*.AppImage
+./"dist/Clube de Xadrez-"*.AppImage
+```
+
+3. O AppImage precisa do **FUSE 2**. Se aparecer `dlopen(): error loading libfuse.so.2`, instale:
+
+```bash
+sudo apt install libfuse2      # Debian / Ubuntu (em versões novas: libfuse2t64)
+sudo pacman -S fuse2           # Arch
+sudo dnf install fuse-libs     # Fedora
+```
+
+4. Se o Electron reclamar do sandbox (comum em alguns kernels e containers), rode com `--no-sandbox`.
+5. Sem instalar nada, dá para só jogar: `npm install && npm start` (veja a seção abaixo).
+
 ## Rodar em modo desenvolvimento
 
 Requer [Node.js](https://nodejs.org) instalado (qualquer versão recente).
 
 ```bash
-cd desktop-app
 npm install
 npm start
 ```
