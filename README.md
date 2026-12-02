@@ -88,7 +88,7 @@ sudo dnf install fuse-libs     # Fedora
   descrito abaixo, que também segue sendo o motor da análise de partidas (que não usa o Stockfish).
 - **Barra/gráfico de avaliação e botão "mostrar melhor jogada" com Stockfish** (nos dois modos, vs bot e sozinho):
   a barra mostra primeiro a avaliação estática, depois uma passada rápida (~0,2 s) e uma mais profunda (~1,2 s) do Stockfish;
-  a dica roda 1,2 s em força total com 4 linhas (MultiPV) e mostra o melhor lance com nota, o motivo, o **lance humano**
+  a dica mostra um resultado rápido (~0,3 s) e o refina em seguida (~1,2 s), em força total com 4 linhas (MultiPV), e mostra o melhor lance com nota, o motivo, o **lance humano**
   (o mais provável para um jogador do nível escolhido, calculado sobre as notas do Stockfish), as alternativas
   "também boas" e a profundidade real. A pontuação é sempre do ponto de vista das brancas; mate vira ±(99999 − N×10).
   São **dois processos do Stockfish**: um joga pelo bot e outro (Hash de 8 MB) só analisa — o build single-thread não aceita

@@ -17,7 +17,7 @@ window.stockfish = {
   analyze: async (req) => {
     window.__calls.analyze.push({ms: req.movetime, mpv: req.multipv});
     if (window.__calls.mode === 'fail') throw new Error('boom');
-    await new Promise(r => setTimeout(r, 60));
+    await new Promise(r => setTimeout(r, (window.__calls.stockfishDelay && req.movetime > 300) ? window.__calls.stockfishDelay : 60));
     const sign = game.turn === 'w' ? 1 : -1;
     const legal = game.allLegalMoves(game.turn).slice(0, req.multipv);
     return {depth: 22, lines: legal.map((m, i) => ({uci: uciOf(m), pv: [uciOf(m)], cp: sign * (40 - 15 * i), depth: 22}))};
@@ -58,9 +58,14 @@ with sync_playwright() as p:
     check('dica mostra "Calculado 22 lances à frente" (profundidade real)', 'Calculado 22 lances à frente' in box and 'Stockfish' in box, box)
     check('dica mostra o lance humano', 'Lance humano' in box, box)
     check('dica mostra alternativas "Também boas"', 'Também boas' in box, box)
-    check('dica pediu MultiPV 4', pg.evaluate('window.__calls.analyze.at(-1).mpv') == 4)
+    check('dica pediu 2 passadas (rápida 300 ms e refinada 1200 ms) com MultiPV 4', pg.evaluate('window.__calls.analyze.slice(-2).map(c=>c.ms+":"+c.mpv)') == ['300:4', '1200:4'], pg.evaluate('JSON.stringify(window.__calls.analyze.slice(-2))'))
     check('lance sugerido é legal e fica destacado', pg.evaluate('!!bestMoveHint && game.allLegalMoves(game.turn).some(m=>m.from.row===bestMoveHint.from.row&&m.to.col===bestMoveHint.to.col)') and pg.locator('.best-from').count() == 1)
     check('botão volta ao normal', pg.inner_text('#best-move') == 'mostrar melhor jogada' and pg.is_enabled('#best-move'))
+    # a dica rápida aparece antes da refinada
+    pg.evaluate('window.__calls.stockfishDelay = 700'); pg.click('#best-move'); pg.wait_for_timeout(450)
+    check('resultado rápido aparece enquanto refina', pg.is_visible('#best-move-status') and 'refinando' in pg.inner_text('#best-move-status') and pg.inner_text('#best-move') == 'refinando...', pg.inner_text('#best-move'))
+    pg.wait_for_timeout(1800); pg.evaluate('window.__calls.stockfishDelay = 0')
+    check('depois refina e libera o botão', 'refinando' not in pg.inner_text('#best-move-status') and pg.is_enabled('#best-move'))
     # jogar enquanto a dica calcula: resposta antiga é descartada
     pg.evaluate('window.__calls.mode="ok"'); play(pg, 'e5'); pg.wait_for_timeout(300)
     pg.click('#best-move'); play(pg, 'Cf3'); pg.wait_for_timeout(900)

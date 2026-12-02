@@ -4714,28 +4714,39 @@ function showBestMove(){
 
   // Stockfish: força total, 4 linhas (MultiPV) — a 1ª é o melhor lance, a 2ª e 3ª as "também boas",
   // e as 4 alimentam o "lance humano" (mesmos pesos do bot humano, mas sobre as notas do Stockfish).
+  // Resultado rápido primeiro (~0,3 s) e depois refinado (~1,2 s): a dica aparece logo e melhora em seguida.
   const g = game, ply = g.history.length;
   const mine = {g, ply};
   hintFor = mine;
-  stockfishAnalyze(g, 1200, 4).then(r=>{
-    if(hintFor===mine) hintFor = null;
-    if(token!==gameToken || g!==game || ply!==g.history.length){ idle(); return; }   // a posição mudou enquanto calculava
-    const list = r.lines.map(l=>({move:l.move, score:l.cp*sign}));
-    if(!list.length) throw new Error('sem linhas');
-    const top = list[0];
-    const hm = likelyHumanMove(game, difficulty, list);
-    if(!hm.isBest) top.move.humanAlt = hm.move;
-    const alts = list.slice(1,3).filter(x=>x.score >= top.score-100);
-    render(top, alts, humanLine(hm), `Calculado ${r.depth} lances à frente pelo Stockfish.`);
-    applyEvalScore(r.lines[0].cp, 'prof ' + r.depth);   // a dica também refina a barra de avaliação
-    idle();
-    renderBoard();
-  }).catch(err=>{
-    if(hintFor===mine) hintFor = null;
-    if(token!==gameToken || g!==game || ply!==g.history.length){ idle(); return; }
-    console.warn('Stockfish indisponível para a dica; usando o engine antigo.', err);
-    legacy();
-  });
+  const stale = ()=> token!==gameToken || g!==game || ply!==g.history.length;   // a posição mudou enquanto calculava
+  (async ()=>{
+    let shown = false;
+    try {
+      for(const [ms, isLast] of [[300,false],[1200,true]]){
+        const r = await stockfishAnalyze(g, ms, 4);
+        if(stale()){ idle(); return; }
+        if(!r.lines.length) throw new Error('sem linhas');
+        const list = r.lines.map(l=>({move:l.move, score:l.cp*sign}));
+        const top = list[0];
+        const hm = likelyHumanMove(game, difficulty, list);
+        if(!hm.isBest) top.move.humanAlt = hm.move;
+        const alts = list.slice(1,3).filter(x=>x.score >= top.score-100);
+        render(top, alts, humanLine(hm), `Calculado ${r.depth} lances à frente pelo Stockfish${isLast ? '.' : ' (refinando…)'}`);
+        applyEvalScore(r.lines[0].cp, 'prof ' + r.depth);   // a dica também refina a barra de avaliação
+        renderBoard();
+        shown = true;
+        if(isLast || Math.abs(r.lines[0].cp) > 90000) break;   // mate achado: não precisa refinar
+        btn.textContent = 'refinando...';
+      }
+      idle();
+    } catch(err){
+      if(stale() || shown){ idle(); return; }   // posição mudou, ou já há um resultado na tela: mantém
+      console.warn('Stockfish indisponível para a dica; usando o engine antigo.', err);
+      legacy();
+    } finally {
+      if(hintFor===mine) hintFor = null;
+    }
+  })();
 }
 
 /* ============== PAINEL DE ABERTURA ============== */
