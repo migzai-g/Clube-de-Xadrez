@@ -81,8 +81,10 @@ sudo dnf install fuse-libs     # Fedora
 
 ### Jogar
 
-- **Bot com Stockfish 19** (WASM lite, roda num processo à parte): 4 níveis — ≈ 1300 / ≈ 1800 / ≈ 2400 Elo (`UCI_Elo`,
-  o mínimo do Stockfish é 1320) e **força máxima** no *mestre*. O livro de aberturas continua valendo antes da busca.
+- **Bot com Stockfish 19** (WASM lite, roda num processo à parte) com **slider de Elo** (veja
+  [Slider de Elo do bot](#slider-de-elo-do-bot)): 1320 a 3190 (`UCI_Elo`, o mínimo do Stockfish é 1320) e uma última posição,
+  **máximo** (força total). Os 4 botões (fácil / médio / difícil / mestre) são atalhos: 1320 / 1800 / 2400 / máximo.
+  O livro de aberturas continua valendo antes da busca.
   Estilo **Humano** = responde com uma pausa de reflexão; **Máquina** = responde na hora.
   Fora do Electron (abrindo `app/index.html` no navegador) ou se o Stockfish falhar, o bot cai no engine antigo
   descrito abaixo, que também é o plano B da análise de partidas (que, no Electron, usa o Stockfish — veja
@@ -233,6 +235,28 @@ vistos. Os relatórios salvos por versões anteriores (`v` < 3) são refeitos so
 
 [↑ índice](#topo)
 
+### Slider de Elo do bot
+
+Só no Electron (com Stockfish). O controle vai de **1320 a 3190, de 10 em 10**, e a posição final é **máximo** (o engine
+recebe `elo = null`, sem limite de força). Os botões fácil / médio / difícil / mestre movem o slider para 1320 / 1800 / 2400 /
+máximo; em qualquer outro valor nenhum atalho fica marcado. Mudar o Elo vale já no próximo lance do bot, como os botões antes.
+
+Decisões:
+- **Representação**: `settings.botElo` é um número de 1320 a 3190 ou **3200 = máximo** (um número só, para o registro e o PGN
+  não precisarem de `null`). Valores fora do passo são arredondados; acima de 3190 vira máximo. A decisão pura (normalizar,
+  nível mais próximo, tempo por lance, migração) fica em `/*@@ELO-START@@*/`, testada em `test/elo.test.js`.
+- **Tempo por lance** (`ms`): interpolação linear entre os valores de `SF_LEVELS` (1320→250, 1800→500, 2400→900) até 3190→2000;
+  o máximo usa 2000 ms (o de antes). Ex.: 1850 → 530 ms.
+- **Nível 1–4 mais próximo** (distância em Elo, máximo = nível 4; empate cai no mais baixo): é o que o livro de aberturas, o
+  estilo humano (atrasos) e o engine antigo usam. Fica em `difficulty`, derivado de `botElo`.
+- **Migração**: quem só tinha `difficulty` salvo continua no mesmo nível (1→1320, 2→1800, 3→2400, 4→máximo). O `difficulty`
+  continua sendo gravado junto, por compatibilidade.
+- **Sem Stockfish** (HTML aberto no navegador): o slider fica escondido e valem só os 4 botões, que usam o engine antigo
+  (um Elo intermediário salvo antes marca o nível mais próximo).
+- **Histórico/PGN**: o registro ganha `botElo` (e mantém `botLevel`; registros antigos sem `botElo` abrem normalmente); o nome
+  do bot vira `Bot (1850, humano)` / `Bot (máximo, máquina)`; o PGN ganha `[WhiteElo]` ou `[BlackElo]` só do lado do bot
+  (`3200` = máximo, sem limite).
+
 ## Histórico e revisão de partidas
 
 Só interface: lê `GameHistory` (partidas salvas) e `GameAnalysis` (relatório por lance) e desenha. Nenhuma nota, classe ou
@@ -285,6 +309,9 @@ regras de empate, notação SAN e o bot (mate em 1, uso do livro), o histórico 
 O teste de interface da análise (Worker, progresso, cache): `python3 test/analysis-ui.test.py`. O do caminho com Stockfish
 (stub de `window.stockfish`: progresso, cancelar, cache por engine, plano B, rótulo): `python3 test/review-ui.test.py`.
 O teste de interface do histórico e da revisão (lista, filtros, navegação, gráfico, destaques): `python3 test/games-ui.test.py`.
+`node test/elo.test.js` (no `npm test`) cobre a parte pura do slider de Elo; `python3 test/elo-ui.test.py` (Playwright, `window.stockfish` simulado) cobre
+o slider na interface: atalhos, persistência, Elo e ms enviados ao engine, nome do bot, `botElo` e `[BlackElo]`/`[WhiteElo]`, migração, registro antigo,
+sem Stockfish e os 5 temas.
 
 [↑ índice](#topo)
 
@@ -300,6 +327,8 @@ Clube-de-Xadrez/
 │   └── index.html     → o jogo inteiro (HTML + CSS + JS em um arquivo só)
 └── test/
     ├── engine.test.js → testes do engine (npm test)
+    ├── elo.test.js    → Elo do bot: normalização, nível mais próximo, ms por lance, migração (npm test)
+    ├── elo-ui.test.py → slider de Elo na interface, com Stockfish simulado (Playwright)
     ├── stockfish.test.js → integração com o Stockfish (npm run test:stockfish)
     ├── review.test.js → análise de partidas com Stockfish de verdade (npm run test:stockfish)
     ├── review-ui.test.py → análise com Stockfish simulado na interface (Playwright)

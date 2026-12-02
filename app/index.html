@@ -670,6 +670,13 @@
   .level-hint{font-family:var(--mono);font-size:11.5px;line-height:1.45;color:var(--ink-dim);margin:-2px 0 8px;min-height:30px;}
   .level-hint b{color:var(--gold);}
   .row.tight{margin-bottom:6px;}
+
+  /* slider de Elo do bot (só aparece com o Stockfish) */
+  .elo-block{margin:2px 0 6px;}
+  .elo-row{display:flex;align-items:center;gap:10px;}
+  .elo-row input[type=range]{flex:1;min-width:0;accent-color:var(--accent);background:transparent;cursor:pointer;margin:0;}
+  .elo-value{flex:0 0 auto;min-width:64px;text-align:right;font-family:var(--mono);font-size:12.5px;color:var(--accent-hi);font-variant-numeric:tabular-nums;}
+  .elo-ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-dim);margin:1px 0 0;}
   .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;}
   .toggle-row .cap-label{margin:0;flex-shrink:0;}
   .toggle-row .row{margin:0;flex:1;max-width:170px;}
@@ -1200,6 +1207,13 @@
               <button class="btn active" id="diff-2">médio</button>
               <button class="btn" id="diff-3">difícil</button>
               <button class="btn" id="diff-4">mestre</button>
+            </div>
+            <div class="elo-block" id="elo-block" style="display:none">
+              <div class="elo-row">
+                <input type="range" id="elo-slider" min="1320" max="3200" step="10" value="1800" aria-label="Elo do bot" title="Elo do bot: 1320 a 3190; a última posição é 'máximo' (sem limite de força)">
+                <span class="elo-value" id="elo-value">1800</span>
+              </div>
+              <div class="elo-ticks"><span>1320</span><span>máximo</span></div>
             </div>
             <div class="level-hint" id="level-hint"></div>
 
@@ -4024,13 +4038,82 @@ function playSound(kind){
   }catch(e){ /* audio indisponível, ignora */ }
 }
 
+/*@@ELO-START@@*/
+/* Elo do bot: decisão pura (sem window/DOM; os testes em Node carregam só este trecho).
+   `botElo` é um número de 1320 a 3190 (passo 10) ou 3200 = "máximo" (sem limite de força: o engine recebe elo=null).
+   Níveis 1–4 (fácil/médio/difícil/mestre) são atalhos para 1320/1800/2400/máximo. O livro de aberturas, o estilo
+   humano e o engine antigo (plano B) só conhecem níveis; para eles vale o nível mais próximo do Elo. */
+const ELO_MIN = 1320, ELO_STEP = 10, ELO_LIMIT = 3190, ELO_MAX = 3200;
+const ELO_DEFAULT = 1800;
+/* Stockfish (via Electron: window.stockfish, definido em preload.js). Fora do Electron, ou se o engine
+   falhar, o bot cai de volta no engine antigo (minimax) e o jogo continua funcionando.
+   elo: limita a força (UCI_Elo, mínimo 1320); null = força total.  ms: tempo de busca por lance. */
+const SF_LEVELS = {
+  1: {elo:1320, ms:250,  label:'≈ 1300'},
+  2: {elo:1800, ms:500,  label:'≈ 1800'},
+  3: {elo:2400, ms:900,  label:'≈ 2400'},
+  4: {elo:null, ms:2000, label:'força máxima'}
+};
+const LEVEL_ELOS = {1:1320, 2:1800, 3:2400, 4:ELO_MAX};
+/* pontos (Elo → ms por lance) da interpolação: os valores de SF_LEVELS; o 4º ponto é o "máximo" colocado em 3190 */
+const ELO_MS_POINTS = [[1320,SF_LEVELS[1].ms],[1800,SF_LEVELS[2].ms],[2400,SF_LEVELS[3].ms],[ELO_LIMIT,SF_LEVELS[4].ms]];
+
+/* arredonda ao passo, limita ao intervalo; qualquer coisa acima de 3190 vira "máximo" (3200); lixo → null */
+function normalizeElo(v){
+  if(v===null || v===undefined || v==='' || typeof v==='boolean') return null;
+  const n = Math.round(Number(v)/ELO_STEP)*ELO_STEP;
+  if(!isFinite(n)) return null;
+  if(n>ELO_LIMIT) return ELO_MAX;
+  return Math.max(ELO_MIN, n);
+}
+function isMaxElo(botElo){ return botElo>=ELO_MAX; }
+/* Elo que vai para o Stockfish (UCI_Elo); null = força total */
+function engineElo(botElo){ return isMaxElo(botElo) ? null : botElo; }
+/* nível 1–4 mais próximo do Elo (máximo = 4) */
+function levelForElo(botElo){
+  if(isMaxElo(botElo)) return 4;
+  let best = 1, bd = Infinity;
+  [[1,1320],[2,1800],[3,2400],[4,ELO_LIMIT]].forEach(([lv,e])=>{ const d = Math.abs(botElo-e); if(d<bd){ bd = d; best = lv; } });
+  return best;
+}
+/* tempo de busca por lance acompanha o Elo (interpolação linear entre os níveis; máximo = o do nível 4) */
+function msForElo(botElo){
+  if(isMaxElo(botElo)) return SF_LEVELS[4].ms;
+  const pts = ELO_MS_POINTS;
+  if(botElo<=pts[0][0]) return pts[0][1];
+  for(let i=1;i<pts.length;i++){
+    if(botElo<=pts[i][0]){
+      const [e0,m0] = pts[i-1], [e1,m1] = pts[i];
+      return Math.round((m0 + (m1-m0)*(botElo-e0)/(e1-e0))/10)*10;
+    }
+  }
+  return pts[pts.length-1][1];
+}
+function eloText(botElo){ return isMaxElo(botElo) ? 'máximo' : String(botElo); }
+/* rótulo do Elo escolhido (atalhos mantêm o texto de sempre) */
+function sfEloLabel(botElo){
+  if(isMaxElo(botElo)) return SF_LEVELS[4].label;
+  for(const lv of [1,2,3]) if(botElo===LEVEL_ELOS[lv]) return SF_LEVELS[lv].label;
+  return 'Elo ' + botElo;
+}
+/* Elo inicial a partir do que estava salvo: botElo novo; senão o `difficulty` antigo (1–4) vira o Elo do mesmo nível */
+function migrateBotElo(saved){
+  if(saved && typeof saved==='object'){
+    const e = normalizeElo(saved.settings && saved.settings.botElo);
+    if(e!==null) return e;
+    if([1,2,3,4].includes(saved.difficulty)) return LEVEL_ELOS[saved.difficulty];
+  }
+  return ELO_DEFAULT;
+}
+/*@@ELO-END@@*/
+
 /* ============== ESTADO / CONFIGURAÇÕES ============== */
 const SETTINGS_KEY = 'clubeXadrez.v2';
-const settings = {style:'human', book:true, notation:'pt', sound:true};
+const settings = {style:'human', book:true, notation:'pt', sound:true, botElo:ELO_DEFAULT};
 let game = new ChessGame();
 let mode = 'bot';          // 'bot' | 'self'
 let playerColor = 'w';
-let difficulty = 2;
+let difficulty = 2;        // nível 1–4 mais próximo de settings.botElo (livro, estilo humano, engine antigo)
 let flipped = false;       // inverte a visão do tabuleiro (além de "jogar como")
 let selected = null;
 let legalTargets = [];
@@ -4053,9 +4136,17 @@ try{
     Object.assign(settings, saved.settings || {});
     if(saved.mode==='bot' || saved.mode==='self') mode = saved.mode;
     if(saved.playerColor==='w' || saved.playerColor==='b') playerColor = saved.playerColor;
-    if([1,2,3,4].includes(saved.difficulty)) difficulty = saved.difficulty;
   }
+  settings.botElo = migrateBotElo(saved);   // usuário antigo (só `difficulty`) continua no mesmo nível
+  difficulty = levelForElo(settings.botElo);
 }catch(e){ /* sem armazenamento: segue com os padrões */ }
+/* muda o Elo do bot e o nível derivado dele */
+function setBotElo(v){
+  const e = normalizeElo(v);
+  if(e===null) return;
+  settings.botElo = e;
+  difficulty = levelForElo(e);
+}
 function saveSettings(){
   try{ localStorage.setItem(SETTINGS_KEY, JSON.stringify({settings, mode, playerColor, difficulty})); }catch(e){}
 }
@@ -4561,15 +4652,7 @@ function showPromotionModal(color){
 }
 
 /* ============== BOT ============== */
-/* Stockfish (via Electron: window.stockfish, definido em preload.js). Fora do Electron, ou se o engine
-   falhar, o bot cai de volta no engine antigo (minimax) e o jogo continua funcionando.
-   elo: limita a força (UCI_Elo, mínimo 1320); null = força total.  ms: tempo de busca por lance. */
-const SF_LEVELS = {
-  1: {elo:1320, ms:250,  label:'≈ 1300'},
-  2: {elo:1800, ms:500,  label:'≈ 1800'},
-  3: {elo:2400, ms:900,  label:'≈ 2400'},
-  4: {elo:null, ms:2000, label:'força máxima'}
-};
+/* SF_LEVELS (nível → Elo + ms por lance) e as funções de Elo ficam no trecho ELO (acima). */
 const SF_HINTS = {
   1:'Stockfish limitado: joga sólido, mas erra como um iniciante.',
   2:'Stockfish limitado: pune erros táticos, cai em posições complicadas.',
@@ -4598,13 +4681,14 @@ async function stockfishAnalyze(game, ms, multipv, purpose){
   return {depth:res.depth, lines};
 }
 
-async function stockfishMove(game, level){
+async function stockfishMove(game, level, botElo){
   const cfg = SF_LEVELS[level] || SF_LEVELS[2];
+  const custom = typeof botElo==='number';    // Elo do slider; sem ele vale o nível (compatibilidade)
   const res = await window.stockfish.bestMove({
     startFen: timeline[0].fen,
     moves: game.uciList.slice(),
-    elo: cfg.elo,
-    movetime: cfg.ms
+    elo: custom ? engineElo(botElo) : cfg.elo,
+    movetime: custom ? msForElo(botElo) : cfg.ms
   });
   return findMoveByUci(game, res.uci);   // null se o lance não for legal aqui
 }
@@ -4621,7 +4705,7 @@ async function chooseBotMoveAsync(game, level, opts){
     if(bm) return {move:bm, delay: human ? 450+Math.random()*900 : 150, kind:'book'};
   }
   try {
-    const mv = await stockfishMove(game, level);
+    const mv = await stockfishMove(game, level, opts.botElo);
     if(mv) return {move:mv, delay: human ? 300+Math.random()*700 : 0, kind:'stockfish'};
     console.warn('Stockfish devolveu um lance ilegal; usando o engine antigo.');
   } catch(err){
@@ -4641,7 +4725,7 @@ function botTurn(){
   setTimeout(async ()=>{
     if(token!==gameToken) return;
     const t0 = Date.now();
-    const choice = await chooseBotMoveAsync(game, difficulty, {style:settings.style, book:settings.book, isStale:()=>token!==gameToken});
+    const choice = await chooseBotMoveAsync(game, difficulty, {style:settings.style, book:settings.book, botElo:settings.botElo, isStale:()=>token!==gameToken});
     if(token!==gameToken) return;
     const wait = Math.max(0, (choice.delay||0) - (Date.now()-t0));
     setTimeout(()=>{
@@ -4688,7 +4772,8 @@ function saveFinishedGame(){
     result: resultToken(), termination: game.result,
     mode,                                                   // 'bot' | 'self'
     playerColor: mode==='bot' ? playerColor : null,
-    botLevel: mode==='bot' ? difficulty : null,
+    botLevel: mode==='bot' ? difficulty : null,             // nível 1–4 mais próximo (registros antigos só têm este)
+    botElo: mode==='bot' ? settings.botElo : null,          // 1320–3190, ou 3200 = máximo; ausente em registros antigos
     botStyle: mode==='bot' ? settings.style : null,
     timeControl: 'none',                                    // o app ainda não tem relógio
     durationMs: gameSession.t0 ? Date.now() - gameSession.t0 : 0,
@@ -5322,7 +5407,7 @@ function resultToken(){
   return '*';
 }
 function playerNames(){
-  const botName = `Bot (${LEVEL_NAMES[difficulty]}, ${settings.style==='human'?'humano':'máquina'})`;
+  const botName = `Bot (${eloText(settings.botElo)}, ${settings.style==='human'?'humano':'máquina'})`;
   return {
     white: mode==='self' ? 'Jogador 1' : (playerColor==='w' ? 'Jogador' : botName),
     black: mode==='self' ? 'Jogador 2' : (playerColor==='b' ? 'Jogador' : botName)
@@ -5339,6 +5424,7 @@ function buildPGN(){
     ['Date',`${d.getFullYear()}.${p2(d.getMonth()+1)}.${p2(d.getDate())}`],
     ['White',white], ['Black',black], ['Result',res]
   ];
+  if(mode==='bot') head.push([playerColor==='w' ? 'BlackElo' : 'WhiteElo', String(settings.botElo)]);   // Elo só do lado do bot (3200 = máximo)
   if(op && op.opening){ head.push(['ECO', op.opening.eco], ['Opening', op.opening.name]); }
   let text = head.map(([k,v])=>`[${k} "${v}"]`).join('\n') + '\n\n';
   let moves = '';
@@ -6215,11 +6301,15 @@ function syncButtons(){
   $('difficulty-block').style.display = mode==='bot' ? '' : 'none';
   $('color-white').classList.toggle('active', playerColor==='w');
   $('color-black').classList.toggle('active', playerColor==='b');
-  [1,2,3,4].forEach(d=>$('diff-'+d).classList.toggle('active', d===difficulty));
+  const sf = hasStockfish();
+  [1,2,3,4].forEach(d=>$('diff-'+d).classList.toggle('active', sf ? settings.botElo===LEVEL_ELOS[d] : d===difficulty));
+  $('elo-block').style.display = sf ? '' : 'none';
+  $('elo-slider').value = settings.botElo;
+  $('elo-value').textContent = eloText(settings.botElo);
   $('style-human').classList.toggle('active', settings.style==='human');
   $('style-machine').classList.toggle('active', settings.style==='machine');
   const hint = hasStockfish()
-    ? `<b>${SF_LEVELS[difficulty].label}</b> — ${SF_HINTS[difficulty]}`
+    ? `<b>${sfEloLabel(settings.botElo)}</b> — ${SF_HINTS[difficulty]}`
     : settings.style==='human'
       ? `<b>${HUMAN_PROFILE[difficulty].elo}</b> — ${LEVEL_HINTS_HUMAN[difficulty]}`
       : LEVEL_HINTS_MACHINE[difficulty];
@@ -6239,8 +6329,9 @@ $('mode-self').addEventListener('click', ()=>{ mode='self'; syncButtons(); newGa
 $('color-white').addEventListener('click', ()=>{ playerColor='w'; flipped=false; syncButtons(); newGame(); });
 $('color-black').addEventListener('click', ()=>{ playerColor='b'; flipped=false; syncButtons(); newGame(); });
 [1,2,3,4].forEach(d=>{
-  $('diff-'+d).addEventListener('click', ()=>{ difficulty=d; syncButtons(); });
+  $('diff-'+d).addEventListener('click', ()=>{ setBotElo(LEVEL_ELOS[d]); syncButtons(); });
 });
+$('elo-slider').addEventListener('input', ()=>{ setBotElo($('elo-slider').value); syncButtons(); });
 if(hasStockfish()){
   $('style-human').title = 'Demora um pouco para responder, como uma pessoa';
   $('style-machine').title = 'Responde na hora com o lance do Stockfish';
