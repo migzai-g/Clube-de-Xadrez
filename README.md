@@ -121,7 +121,7 @@ sudo dnf install fuse-libs     # Fedora
 - Desfazer, desistir, copiar/baixar **PGN** (com ECO e abertura) e copiar **FEN**.
 - **Histórico de partidas**: toda partida concluída (mate, empate ou desistência) é salva sozinha no
   `localStorage` (`clubeXadrez.history`) com jogadores, resultado, data, duração, modo, controle de tempo
-  (`none`, o app não tem relógio), PGN, lances e a posição (FEN) após cada lance. API no console:
+  (`none` ou `'5+3'`, veja [Relógio](#relógio-e-controles-de-tempo)), PGN, lances (com o tempo restante, se houve relógio) e a posição (FEN) após cada lance. API no console:
   `GameHistory.list()`, `.get(id)`, `.remove(id)`.
 - Notação em português (C, B, T, D, R) ou inglesa (N, B, R, Q, K). As preferências ficam salvas.
 
@@ -257,14 +257,48 @@ Decisões:
   do bot vira `Bot (1850, humano)` / `Bot (máximo, máquina)`; o PGN ganha `[WhiteElo]` ou `[BlackElo]` só do lado do bot
   (`3200` = máximo, sem limite).
 
+### Relógio e controles de tempo
+
+Seletor **controle de tempo** na aba *jogar* (vale nos dois modos): **sem relógio** (padrão; o jogo é exatamente o de antes) e
+presets bullet `1+0` `2+1` · blitz `3+0` `3+2` `5+0` `5+3` · rápida `10+0` `10+5` `15+10` `30+0`, ou **personalizado** (minutos de 0,5 a
+180 e incremento de 0 a 60 s). A escolha vale **a partir da próxima "nova partida"** (não mexe na partida em curso; a dica avisa) e fica em
+`settings.timeControl` (`'5+3'` ou `'none'`). Com relógio aparecem duas faixas **nome + tempo** acima e abaixo do tabuleiro, que seguem a
+orientação do tabuleiro (`flipped`/jogar de pretas): a do lado da vez fica em destaque, abaixo de 15 s o relógio muda de estilo ("pouco
+tempo") e abaixo de 10 s mostra décimos (`0:09.3`). A conta é por timestamps (`Date.now()`, nunca contando ticks); a tela só redesenha a ~10 Hz.
+O tempo **continua correndo** se você trocar de aba do app ou estiver revendo lances anteriores.
+
+Decisões:
+- **Início**: nada corre antes do 1º lance das brancas; depois dele corre o relógio das pretas, e o das brancas só volta a correr
+  depois do 1º lance das pretas (então o 1º lance de cada lado não custa tempo das brancas, mas o das pretas conta o tempo que elas
+  pensam). **Sem incremento no 1º lance de cada lado**; depois, incremento Fischer a cada lance.
+- **Queda de bandeira**: novo término `timeout` (`game.result='timeout'`, `game.loser` = quem estourou, `game.timeoutDraw`), na camada
+  de UI como o `resign()` — o `ChessGame` não mudou. Se o adversário **não tem material para dar mate** vira **empate**
+  (`1/2-1/2`): usa a regra de material insuficiente do engine aplicada só às peças dele (rei, rei+peça menor, só bispos da mesma cor
+  de casa); com peão, torre, dama, dois cavalos ou bispos de cores diferentes ele ganha. As peças de quem estourou não entram na conta
+  (simplificação: pode dar empate em raros casos de "mate cooperado" que o FIDE contaria como vitória). Um lance feito depois de o
+  tempo ter acabado não vale: é queda de bandeira.
+- **"Voltar jogada" fica desativado em partida com relógio** (devolver o lance seria dar tempo de graça); sem relógio funciona como antes.
+  Linhas de abertura carregadas pela aba *aberturas* e posições soltas também começam sem relógio.
+- **Bot com relógio**: o relógio dele corre enquanto ele pensa (a latência do IPC entra na conta). Orçamento por lance
+  (`botTimeBudget`, função pura): `restante/30 + incremento×0,8`, limitado ao tempo do nível/Elo (`msForElo`), sempre deixando ~150 ms de
+  margem e com mínimo de ~50 ms; o orçamento vira o `movetime` do Stockfish. O atraso artificial do estilo humano nunca passa do orçamento;
+  **lance de livro ou forçado sai na hora**. Se o Stockfish demorar mais do que o tempo, o bot cai por bandeira como qualquer um.
+  No engine antigo (plano B, que é síncrono) um orçamento pequeno escolhe um nível mais leve (`fallbackLevelForBudget`).
+- **Histórico/PGN**: o registro grava `timeControl` (`'5+3'`; antes era sempre `'none'`) e, nos `moves`, o campo opcional `clk` (ms que
+  restavam a quem jogou, já com o incremento); registros antigos continuam válidos. O PGN ganha `[TimeControl "300+3"]`,
+  `[Termination "Time forfeit"]` na queda de bandeira (inclusive quando vira empate) e `{[%clk 0:04:58.3]}` depois de cada lance
+  (o lance das pretas depois de um comentário repete o número: `1... e5`). A revisão mostra o término como "tempo esgotado".
+- Lógica pura (formato do texto, relógio, orçamento do bot, bandeira × material) em `/*@@CLOCK-START@@*/`, testada em `test/clock.test.js`
+  com `now()` injetado.
+
 ## Histórico e revisão de partidas
 
 Só interface: lê `GameHistory` (partidas salvas) e `GameAnalysis` (relatório por lance) e desenha. Nenhuma nota, classe ou
 avaliação é calculada na tela — o motor, o livro, o histórico e as regras de classificação não foram alterados. O código fica
 entre `/*@@GAMES-UI-START@@*/` e `/*@@GAMES-UI-END@@*/` (fora do trecho do engine); o CSS está no bloco `v1.3`.
 
-**Lista** — uma linha por partida: resultado (v / d / e), adversário, desfecho, data, tempo (duração; o app ainda não tem
-relógio, então `timeControl` só aparece se um dia deixar de ser `none`), nº de lances e, se já analisada, a sua precisão.
+**Lista** — uma linha por partida: resultado (v / d / e), adversário, desfecho, data, tempo (duração; `timeControl` aparece quando
+houve relógio), nº de lances e, se já analisada, a sua precisão.
 Filtros por **resultado** (vitórias, derrotas, empates) e **modalidade** (vs bot, 2 jogadores), com contadores que se ajustam
 um ao outro. Em partidas de 2 jogadores, vitória/derrota são do jogador 1 (brancas). Apagar pede confirmação (2 cliques).
 O fim de uma partida em *jogar* ganha o botão **revisar partida**.
@@ -312,6 +346,11 @@ O teste de interface do histórico e da revisão (lista, filtros, navegação, g
 `node test/elo.test.js` (no `npm test`) cobre a parte pura do slider de Elo; `python3 test/elo-ui.test.py` (Playwright, `window.stockfish` simulado) cobre
 o slider na interface: atalhos, persistência, Elo e ms enviados ao engine, nome do bot, `botElo` e `[BlackElo]`/`[WhiteElo]`, migração, registro antigo,
 sem Stockfish e os 5 temas.
+`node test/clock.test.js` (no `npm test`) cobre o relógio puro com `now()` injetado; `python3 test/clock-ui.test.py` usa o `page.clock` do Playwright (tempo falso, sem esperar de
+verdade) e um `window.stockfish` simulado: seletor e persistência, início, destaque do lado, incremento, tempo correndo ao rever lances/trocar de aba, tabuleiro
+invertido, décimos e "pouco tempo", queda de bandeira (derrota e empate), lance tardio, registro e PGN, mate/desistência, personalizado, bot (orçamento, relógio dele
+correndo, queda com engine travado) e os 5 temas. **Atenção**: com o tempo falso o engine antigo (que mede tempo com `Date.now()`) nunca estouraria o limite,
+por isso esse teste sempre usa o Stockfish simulado.
 
 [↑ índice](#topo)
 
@@ -329,6 +368,8 @@ Clube-de-Xadrez/
     ├── engine.test.js → testes do engine (npm test)
     ├── elo.test.js    → Elo do bot: normalização, nível mais próximo, ms por lance, migração (npm test)
     ├── elo-ui.test.py → slider de Elo na interface, com Stockfish simulado (Playwright)
+    ├── clock.test.js  → relógio: início, incremento, bandeira, material insuficiente, orçamento do bot (npm test)
+    ├── clock-ui.test.py → relógio na interface com page.clock (tempo falso) e Stockfish simulado (Playwright)
     ├── stockfish.test.js → integração com o Stockfish (npm run test:stockfish)
     ├── review.test.js → análise de partidas com Stockfish de verdade (npm run test:stockfish)
     ├── review-ui.test.py → análise com Stockfish simulado na interface (Playwright)

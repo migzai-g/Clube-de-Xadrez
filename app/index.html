@@ -677,6 +677,34 @@
   .elo-row input[type=range]{flex:1;min-width:0;accent-color:var(--accent);background:transparent;cursor:pointer;margin:0;}
   .elo-value{flex:0 0 auto;min-width:64px;text-align:right;font-family:var(--mono);font-size:12.5px;color:var(--accent-hi);font-variant-numeric:tabular-nums;}
   .elo-ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-dim);margin:1px 0 0;}
+
+  /* ---- relógio: faixas com nome + tempo acima e abaixo do tabuleiro (só aparecem em partida com relógio) ---- */
+  .pl-strip{display:flex;align-items:center;gap:10px;padding:5px 2px 7px;font-family:var(--mono);}
+  .pl-strip.bot{padding:7px 2px 2px;}
+  .pl-dot{flex:0 0 auto;width:10px;height:10px;border-radius:2px;border:1px solid var(--panel-line);}
+  .pl-dot.w{background:var(--pw);} .pl-dot.b{background:var(--pb);border-color:var(--pb-line);}
+  .pl-name{flex:1;min-width:0;font-size:12.5px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pl-clock{flex:0 0 auto;min-width:84px;text-align:right;font-size:19px;font-weight:600;letter-spacing:.5px;font-variant-numeric:tabular-nums;
+    color:var(--ink-dim);background:var(--panel);border:1px solid var(--panel-line);border-radius:2px;padding:2px 9px;transition:color .15s,border-color .15s,background .15s;}
+  .pl-strip.active .pl-name{color:var(--ink);}
+  .pl-strip.active .pl-clock{color:var(--accent-hi);border-color:var(--accent);background:rgba(var(--accent-rgb),.14);}
+  .pl-strip.running .pl-dot{box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--accent);}
+  .pl-clock.low{color:#e8b04a;border-color:#e8b04a;}
+  .pl-strip.active .pl-clock.low{color:#ffd27a;background:rgba(232,176,74,.16);}
+  .pl-clock.flag{color:#ff7b7b;border-color:#ff7b7b;}
+  [data-theme="papel"] .pl-clock.low{color:#8a5a00;border-color:#8a5a00;}
+  [data-theme="papel"] .pl-strip.active .pl-clock.low{color:#6e4600;background:rgba(138,90,0,.14);}
+  [data-theme="papel"] .pl-clock.flag{color:#b3261e;border-color:#b3261e;}
+  @media (max-width:420px){ .pl-clock{font-size:16px;min-width:72px;} }
+  /* seletor de controle de tempo */
+  .clock-block{margin:4px 0 10px;}
+  .tc-select,.tc-num{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--panel-line);border-radius:2px;
+    font-family:var(--mono);font-size:12px;padding:7px 8px;outline:none;}
+  .tc-select:focus,.tc-num:focus{border-color:var(--accent);}
+  .tc-custom{display:flex;gap:8px;margin-top:6px;}
+  .tc-custom label{flex:1;min-width:0;font-size:11px;color:var(--ink-dim);}
+  .tc-custom .tc-num{margin-top:3px;}
+  .clock-block .level-hint{margin:6px 0 0;min-height:0;}
   .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;}
   .toggle-row .cap-label{margin:0;flex-shrink:0;}
   .toggle-row .row{margin:0;flex:1;max-width:170px;}
@@ -1150,7 +1178,9 @@
 
       <div class="main-col">
         <div class="board-card" id="board-card">
+          <div class="pl-strip top" id="pl-top" style="display:none"><span class="pl-dot"></span><span class="pl-name"></span><span class="pl-clock">0:00</span></div>
           <div class="board-frame"><div id="board"></div></div>
+          <div class="pl-strip bot" id="pl-bot" style="display:none"><span class="pl-dot"></span><span class="pl-name"></span><span class="pl-clock">0:00</span></div>
           <div class="coords" id="coords"></div>
           <div class="board-nav">
             <button class="btn" id="nav-first" title="Início (Home)">⏮</button>
@@ -1222,6 +1252,22 @@
               <button class="btn active" id="style-human" title="Joga como uma pessoa: varia os lances, erra de forma plausível, demora mais em posições difíceis">humano</button>
               <button class="btn" id="style-machine" title="Sempre o melhor lance que encontrar">máquina</button>
             </div>
+          </div>
+
+          <div class="clock-block" id="clock-block">
+            <div class="cap-label">controle de tempo</div>
+            <select class="tc-select" id="tc-select" aria-label="controle de tempo">
+              <option value="none">sem relógio</option>
+              <optgroup label="bullet"><option value="1+0">1+0</option><option value="2+1">2+1</option></optgroup>
+              <optgroup label="blitz"><option value="3+0">3+0</option><option value="3+2">3+2</option><option value="5+0">5+0</option><option value="5+3">5+3</option></optgroup>
+              <optgroup label="rápida"><option value="10+0">10+0</option><option value="10+5">10+5</option><option value="15+10">15+10</option><option value="30+0">30+0</option></optgroup>
+              <option value="custom">personalizado…</option>
+            </select>
+            <div class="tc-custom" id="tc-custom" style="display:none">
+              <label>minutos<input class="tc-num" type="number" id="tc-min" min="0.5" max="180" step="0.5" value="5"></label>
+              <label>incremento (s)<input class="tc-num" type="number" id="tc-inc" min="0" max="60" step="1" value="0"></label>
+            </div>
+            <div class="level-hint" id="tc-hint"></div>
           </div>
 
           <button class="btn-main" id="new-game">nova partida</button>
@@ -4107,9 +4153,128 @@ function migrateBotElo(saved){
 }
 /*@@ELO-END@@*/
 
+/*@@CLOCK-START@@*/
+/* Relógio de xadrez: decisão pura (sem window/DOM; `now()` é injetado, então os testes controlam o tempo).
+   Tudo em milissegundos, calculado por timestamps (nunca contando ticks). Precisa do ChessGame (trecho ENGINE) só para a
+   regra de material insuficiente. Controle de tempo = texto 'minutos+incremento(s)' ('5+3'), ou 'none' = sem relógio. */
+const TIME_PRESETS = [
+  {key:'1+0', group:'bullet'}, {key:'2+1', group:'bullet'},
+  {key:'3+0', group:'blitz'},  {key:'3+2', group:'blitz'}, {key:'5+0', group:'blitz'}, {key:'5+3', group:'blitz'},
+  {key:'10+0', group:'rápida'}, {key:'10+5', group:'rápida'}, {key:'15+10', group:'rápida'}, {key:'30+0', group:'rápida'}
+];
+const CLOCK_MIN_MIN = 0.5, CLOCK_MAX_MIN = 180, CLOCK_MAX_INC = 60;   // limites do "personalizado"
+const CLOCK_LOW_MS = 15000;                // "pouco tempo": abaixo disso o relógio muda de estilo
+const CLOCK_TENTHS_MS = 10000;             // abaixo disso mostra décimos de segundo
+
+/* '5+3' → {key, baseMs, incMs, minutes, incSec}; 'none' ou qualquer lixo → null. Minutos arredondados a 0,5. */
+function parseTimeControl(s){
+  if(typeof s!=='string') return null;
+  const m = /^\s*(\d+(?:\.\d+)?)\s*\+\s*(\d+)\s*$/.exec(s);
+  if(!m) return null;
+  const minutes = Math.round(Number(m[1])*2)/2, incSec = Number(m[2]);
+  if(!(minutes>=CLOCK_MIN_MIN) || minutes>CLOCK_MAX_MIN || incSec>CLOCK_MAX_INC) return null;
+  return {key: minutes+'+'+incSec, baseMs: Math.round(minutes*60000), incMs: incSec*1000, minutes, incSec};
+}
+/* texto canônico do controle de tempo, ou 'none' */
+function normalizeTimeControl(s){ const tc = parseTimeControl(s); return tc ? tc.key : 'none'; }
+/* valor da tag PGN TimeControl: segundos base + incremento ('5+3' → '300+3') */
+function pgnTimeControl(key){ const tc = parseTimeControl(key); return tc ? `${Math.round(tc.baseMs/1000)}+${tc.incSec}` : null; }
+function timeControlLabel(key){
+  const tc = parseTimeControl(key);
+  if(!tc) return 'sem relógio';
+  const p = TIME_PRESETS.find(x=>x.key===tc.key);
+  return (p ? p.group+' · ' : '') + tc.key;
+}
+
+const pad2 = n=>String(n).padStart(2,'0');
+/* texto do relógio na tela: 4:58 · 1:02:03 · abaixo de 10 s com décimos: 0:09.3 */
+function formatClock(ms){
+  ms = Math.max(0, Math.floor(ms));
+  if(ms<CLOCK_TENTHS_MS){ const t = Math.floor(ms/100); return `0:${pad2(Math.floor(t/10))}.${t%10}`; }
+  const s = Math.floor(ms/1000), h = Math.floor(s/3600);
+  return h ? `${h}:${pad2(Math.floor(s%3600/60))}:${pad2(s%60)}` : `${Math.floor(s/60)}:${pad2(s%60)}`;
+}
+/* comentário PGN: H:MM:SS.t (décimos truncados) */
+function formatPgnClk(ms){
+  const t = Math.floor(Math.max(0, ms)/100), s = Math.floor(t/10);
+  return `${Math.floor(s/3600)}:${pad2(Math.floor(s%3600/60))}:${pad2(s%60)}.${t%10}`;
+}
+
+/* O relógio. Regras:
+   - nada corre antes do 1º lance das brancas; depois dele corre o das pretas (e o das brancas só depois do 1º lance das pretas);
+   - sem incremento no 1º lance de cada lado; depois, Fischer: +incremento a cada lance;
+   - bandeira: tempo restante ≤ 0 do lado que está correndo.
+   press(cor) vale para quem ACABOU de jogar; se esse lado já estava sem tempo, o lance não conta e ele cai (flagged). */
+function createClock(opts){
+  const baseMs = opts.baseMs, incMs = opts.incMs || 0, now = opts.now || Date.now;
+  const rem = {w:baseMs, b:baseMs}, made = {w:0, b:0};
+  const log = [];                  // tempo restante de quem jogou, logo após cada meio-lance (já com o incremento)
+  let running = null, since = 0, over = false, flaggedColor = null;
+  const other = c => c==='w' ? 'b' : 'w';
+  const left = c => rem[c] - (running===c ? now()-since : 0);
+  function freeze(){ if(running){ rem[running] = Math.max(0, left(running)); running = null; } }
+  return {
+    key: opts.key || null, baseMs, incMs, log,
+    remaining(c){ return Math.max(0, left(c)); },
+    running(){ return running; },
+    isOver(){ return over; },
+    /* lado que estourou o tempo (ou null); congela o relógio ao detectar */
+    flagged(){
+      if(flaggedColor) return flaggedColor;
+      if(!over && running && left(running)<=0){ flaggedColor = running; rem[running] = 0; running = null; over = true; }
+      return flaggedColor;
+    },
+    press(c){
+      if(over) return {ok:false, flagged:flaggedColor};
+      if(this.flagged()) return {ok:false, flagged:flaggedColor};
+      const t = now();
+      if(running===c) rem[c] -= (t - since);
+      if(made[c]>0) rem[c] += incMs;
+      made[c]++;
+      log.push(rem[c]);
+      running = other(c); since = t;
+      return {ok:true, remaining:rem[c]};
+    },
+    /* fim da partida (mate, desistência...): congela */
+    stop(){ if(!over){ freeze(); over = true; } }
+  };
+}
+
+/* ---- tempo do bot ----
+   Orçamento de busca por lance: restante/30 + incremento×0,8, limitado ao tempo do nível/Elo (levelMs), sempre deixando ~150 ms
+   de margem (a latência do IPC também corre no relógio dele) e com um mínimo de ~50 ms quando o tempo está acabando. */
+const BOT_SAFETY_MS = 150, BOT_MIN_MS = 50;
+function botTimeBudget(o){
+  const raw = o.remainingMs/30 + (o.incMs||0)*0.8;
+  let b = Math.min(o.levelMs, raw);
+  b = Math.min(b, o.remainingMs - BOT_SAFETY_MS);
+  return Math.max(BOT_MIN_MS, Math.round(b));
+}
+/* atraso artificial do estilo "humano": nunca passa do orçamento (o tempo da busca já conta dentro dele) */
+function botDelayWithin(desiredMs, budgetMs){ return Math.max(0, Math.min(desiredMs, budgetMs)); }
+/* engine antigo (plano B, síncrono): quanto tempo cada nível costuma gastar; com pouco orçamento usa um nível mais leve */
+const FALLBACK_LEVEL_MS = {1:350, 2:800, 3:1500, 4:2600};
+function fallbackLevelForBudget(level, budgetMs){
+  let l = Math.max(1, Math.min(4, level));
+  while(l>1 && FALLBACK_LEVEL_MS[l]>budgetMs) l--;
+  return l;
+}
+
+/* ---- queda de bandeira ----
+   Quem estoura perde, a não ser que o adversário não tenha material capaz de dar mate (regra de material insuficiente do
+   engine aplicada só às peças do adversário + os dois reis): aí é empate. */
+function sideCanMate(board, color){
+  const only = board.map(r=>r.map(p=>(p && (p.color===color || p.type==='k')) ? p : null));
+  return !ChessGame.prototype.insufficientMaterial.call({board: only});
+}
+function flagOutcome(board, flagged){
+  return {result:'timeout', loser:flagged, draw: !sideCanMate(board, flagged==='w' ? 'b' : 'w')};
+}
+/*@@CLOCK-END@@*/
+
 /* ============== ESTADO / CONFIGURAÇÕES ============== */
 const SETTINGS_KEY = 'clubeXadrez.v2';
-const settings = {style:'human', book:true, notation:'pt', sound:true, botElo:ELO_DEFAULT};
+const settings = {style:'human', book:true, notation:'pt', sound:true, botElo:ELO_DEFAULT, timeControl:'none'};
 let game = new ChessGame();
 let mode = 'bot';          // 'bot' | 'self'
 let playerColor = 'w';
@@ -4129,6 +4294,9 @@ let botThinking = false;
 /* sessão de jogo atual (id estável p/ salvar no histórico; t0 = primeiro lance jogado; savedKey = último estado salvo) */
 function newSession(){ return {id: Date.now().toString(36)+Math.random().toString(36).slice(2,8), t0:null, savedKey:null}; }
 let gameSession = newSession();
+/* relógio da partida atual (null = sem relógio). Depois do fim da partida o objeto fica (parado) até a próxima partida,
+   para mostrar os tempos finais e gravar o controle de tempo e os tempos por lance. */
+let clock = null, clockTimer = null;
 
 try{
   const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
@@ -4138,6 +4306,7 @@ try{
     if(saved.playerColor==='w' || saved.playerColor==='b') playerColor = saved.playerColor;
   }
   settings.botElo = migrateBotElo(saved);   // usuário antigo (só `difficulty`) continua no mesmo nível
+  settings.timeControl = normalizeTimeControl(settings.timeControl);   // sem a chave (ou lixo) = sem relógio
   difficulty = levelForElo(settings.botElo);
 }catch(e){ /* sem armazenamento: segue com os padrões */ }
 /* muda o Elo do bot e o nível derivado dele */
@@ -4420,6 +4589,7 @@ function renderBoard(){
   }
   animateLastMove(live);
   updateEndOverlay();
+  renderClocks();
 }
 
 /* ---- animação do lance (FLIP) ---- */
@@ -4575,6 +4745,11 @@ function showMoveComment(text){
 
 /* ============== JOGAR UM LANCE (humano ou bot) ============== */
 function playMove(move, quiet){
+  if(clock && !quiet){
+    /* o lance só vale se quem joga ainda tem tempo; senão é queda de bandeira (e o lance não é feito) */
+    const pr = clock.press(game.turn);
+    if(!pr.ok){ handleFlag(pr.flagged); return; }
+  }
   saveSnapshot();
   viewIdx = null;
   bestMoveHint = null;
@@ -4587,6 +4762,7 @@ function playMove(move, quiet){
   const plyNumber = game.history.length+1;
   lastMove = {from:move.from, to:move.to};
   game.makeMove(move);
+  if(clock && game.gameOver) clock.stop();
   const evalAfter = game.evaluate();
   evalHistory.push(evalAfter);
   pushTimeline();
@@ -4614,7 +4790,7 @@ function finalizeMove(move){
 function maybeBotTurn(){
   if(!game.gameOver && mode==='bot' && game.turn!==playerColor){
     const token = gameToken;
-    setTimeout(()=>{ if(token===gameToken) botTurn(); }, 380);
+    setTimeout(()=>{ if(token===gameToken) botTurn(); }, clock ? 30 : 380);   // com relógio, cada ms conta
   }
 }
 
@@ -4681,38 +4857,43 @@ async function stockfishAnalyze(game, ms, multipv, purpose){
   return {depth:res.depth, lines};
 }
 
-async function stockfishMove(game, level, botElo){
+async function stockfishMove(game, level, botElo, movetimeMs){
   const cfg = SF_LEVELS[level] || SF_LEVELS[2];
   const custom = typeof botElo==='number';    // Elo do slider; sem ele vale o nível (compatibilidade)
   const res = await window.stockfish.bestMove({
     startFen: timeline[0].fen,
     moves: game.uciList.slice(),
     elo: custom ? engineElo(botElo) : cfg.elo,
-    movetime: custom ? msForElo(botElo) : cfg.ms
+    movetime: typeof movetimeMs==='number' ? movetimeMs : (custom ? msForElo(botElo) : cfg.ms)   // com relógio: o orçamento do lance
   });
   return findMoveByUci(game, res.uci);   // null se o lance não for legal aqui
 }
 
 /* Igual ao chooseBotMove (lance forçado e livro de aberturas primeiro), mas a busca é do Stockfish. */
+/* opts.budgetMs (só em partida com relógio): orçamento de tempo do lance. Lance forçado e de livro saem na hora; a busca usa o
+   orçamento como tempo; o atraso artificial do estilo humano encolhe junto e nunca passa dele. Sem relógio, tudo como antes. */
 async function chooseBotMoveAsync(game, level, opts){
   const legal = game.allLegalMoves(game.turn);
   if(!legal.length) return {move:null, delay:0, kind:'none'};
   const human = opts.style==='human';
-  if(!hasStockfish()) return chooseBotMove(game, level, opts);
-  if(legal.length===1) return {move:legal[0], delay: human ? 350+Math.random()*250 : 0, kind:'forced'};
+  const timed = typeof opts.budgetMs==='number';
+  const capDelay = r => { if(timed) r.delay = (r.kind==='book' || r.kind==='forced') ? 0 : botDelayWithin(r.delay||0, opts.budgetMs); return r; };
+  const legacy = (lv, o) => capDelay(chooseBotMove(game, timed ? fallbackLevelForBudget(lv, opts.budgetMs) : lv, o));
+  if(!hasStockfish()) return legacy(level, opts);
+  if(legal.length===1) return {move:legal[0], delay: timed ? 0 : (human ? 350+Math.random()*250 : 0), kind:'forced'};
   if(opts.book){
     const bm = pickBookMove(game, level, human, legal);
-    if(bm) return {move:bm, delay: human ? 450+Math.random()*900 : 150, kind:'book'};
+    if(bm) return {move:bm, delay: timed ? 0 : (human ? 450+Math.random()*900 : 150), kind:'book'};
   }
   try {
-    const mv = await stockfishMove(game, level, opts.botElo);
-    if(mv) return {move:mv, delay: human ? 300+Math.random()*700 : 0, kind:'stockfish'};
+    const mv = await stockfishMove(game, level, opts.botElo, timed ? opts.budgetMs : undefined);
+    if(mv) return capDelay({move:mv, delay: human ? 300+Math.random()*700 : 0, kind:'stockfish'});
     console.warn('Stockfish devolveu um lance ilegal; usando o engine antigo.');
   } catch(err){
     if(opts.isStale && opts.isStale()) return {move:null, delay:0, kind:'stale'};  // partida já mudou: nada a fazer
     console.warn('Stockfish indisponível; usando o engine antigo.', err);
   }
-  return chooseBotMove(game, level, {style:opts.style, book:false});
+  return legacy(level, {style:opts.style, book:false});
 }
 
 function botTurn(){
@@ -4725,7 +4906,9 @@ function botTurn(){
   setTimeout(async ()=>{
     if(token!==gameToken) return;
     const t0 = Date.now();
-    const choice = await chooseBotMoveAsync(game, difficulty, {style:settings.style, book:settings.book, botElo:settings.botElo, isStale:()=>token!==gameToken});
+    /* com relógio, o do bot corre enquanto ele pensa (a latência do IPC entra na conta): orçamento por lance */
+    const budgetMs = clock ? botTimeBudget({remainingMs:clock.remaining(game.turn), incMs:clock.incMs, levelMs:msForElo(settings.botElo)}) : undefined;
+    const choice = await chooseBotMoveAsync(game, difficulty, {style:settings.style, book:settings.book, botElo:settings.botElo, budgetMs, isStale:()=>token!==gameToken});
     if(token!==gameToken) return;
     const wait = Math.max(0, (choice.delay||0) - (Date.now()-t0));
     setTimeout(()=>{
@@ -4738,7 +4921,7 @@ function botTurn(){
         updateUI();
       }
     }, wait);
-  }, 60);
+  }, clock ? 0 : 60);
 }
 
 function checkGameEnd(){
@@ -4750,9 +4933,15 @@ function checkGameEnd(){
     threefold: `<b>Empate</b> por repetição tripla da posição.`,
     fifty: `<b>Empate</b> pela regra dos 50 lances (sem capturas nem lances de peão).`,
     insufficient: `<b>Empate</b> por material insuficiente para dar mate.`,
-    resign: `<b>${game.loser==='w'?'Brancas':'Pretas'} desistiram.</b> ${game.loser==='w'?'Pretas':'Brancas'} vencem.`
+    resign: `<b>${game.loser==='w'?'Brancas':'Pretas'} desistiram.</b> ${game.loser==='w'?'Pretas':'Brancas'} vencem.`,
+    timeout: game.timeoutDraw
+      ? `<b>Empate.</b> O tempo ${game.loser==='w'?'das brancas':'das pretas'} acabou, mas ${game.loser==='w'?'as pretas':'as brancas'} não têm material para dar mate.`
+      : `⏱ <b>${game.loser==='w'?'Brancas':'Pretas'} perderam por tempo.</b> ${game.loser==='w'?'Pretas':'Brancas'} vencem.`
   };
   statusEl.innerHTML = msgs[game.result] || 'Fim de jogo.';
+  if(clock) clock.stop();
+  stopClockTimer();
+  renderClocks();
   saveFinishedGame();
   updateEndOverlay();
 }
@@ -4761,7 +4950,7 @@ function checkGameEnd(){
    se o jogador desfaz o final e conclui de outro jeito, o registro da sessão é atualizado). */
 function saveFinishedGame(){
   if(!game.gameOver || game.history.length===0) return;
-  const key = game.uciList.join(' ') + '|' + game.result + '|' + (game.loser || '');
+  const key = game.uciList.join(' ') + '|' + game.result + '|' + (game.loser || '') + '|' + (game.timeoutDraw ? 'd' : '');
   if(gameSession.savedKey === key) return;
   const names = playerNames();
   const rec = {
@@ -4775,11 +4964,11 @@ function saveFinishedGame(){
     botLevel: mode==='bot' ? difficulty : null,             // nível 1–4 mais próximo (registros antigos só têm este)
     botElo: mode==='bot' ? settings.botElo : null,          // 1320–3190, ou 3200 = máximo; ausente em registros antigos
     botStyle: mode==='bot' ? settings.style : null,
-    timeControl: 'none',                                    // o app ainda não tem relógio
+    timeControl: clock ? clock.key : 'none',                // '5+3' (minutos+incremento em s) ou 'none'
     durationMs: gameSession.t0 ? Date.now() - gameSession.t0 : 0,
     startFen: timeline[0].fen,
     pgn: buildPGN(),
-    moves: game.history.map((san,i)=>({san, uci:game.uciList[i]})),
+    moves: game.history.map((san,i)=>{ const m = {san, uci:game.uciList[i]}; if(clock && clock.log[i]!==undefined) m.clk = Math.round(clock.log[i]); return m; }),   // clk = ms restantes de quem jogou, já com o incremento
     positions: timeline.map(t=>t.fen)                       // positions[i] = posição após i meios-lances
   };
   if(GameHistory.save(rec)) gameSession.savedKey = key;
@@ -4833,7 +5022,7 @@ function updateEvalDisplay(){
   let score = game.evaluate(); // centipawns, + = melhor p/ brancas
   if(game.gameOver){
     if(game.result==='checkmate') score = game.turn==='w' ? -99999 : 99999;
-    else if(game.result==='resign') score = game.loser==='w' ? -99999 : 99999;
+    else if(game.result==='resign' || (game.result==='timeout' && !game.timeoutDraw)) score = game.loser==='w' ? -99999 : 99999;
     else score = 0;
   }
   setEvalBar(score, '');
@@ -5166,7 +5355,8 @@ function updateUI(){
   updateEvalDisplay();
   renderOpening();
   updateNav();
-  $('undo-move').disabled = stateHistory.length===0;
+  $('undo-move').disabled = stateHistory.length===0 || !!clock;   // com relógio não há "voltar jogada" (seria tempo de graça)
+  $('undo-move').title = clock ? 'desativado em partidas com relógio' : '';
   $('resign').disabled = game.gameOver;
   if(botThinking) return;
   if(game.gameOver){ checkGameEnd(); return; }
@@ -5231,7 +5421,7 @@ function restoreSnapshot(s){
 }
 
 function undoMove(){
-  if(stateHistory.length===0) return;
+  if(stateHistory.length===0 || clock) return;
   gameToken++; botThinking = false;
   let state = stateHistory.pop();
   // no modo vs bot, desfaz também a jogada do bot para devolver a vez ao jogador
@@ -5263,6 +5453,55 @@ function resign(){
   updateUI();
 }
 
+/* ============== RELÓGIO (interface) ==============
+   A conta é do trecho CLOCK (por timestamps); aqui só se desenha (~10 Hz) e se encerra a partida na queda de bandeira. Como o
+   resign(), a queda de bandeira fica na camada de UI: game.result = 'timeout', game.loser = quem estourou e
+   game.timeoutDraw = true quando o adversário não tem material para dar mate (o ChessGame não foi alterado). O tempo não
+   depende da aba nem da navegação pelos lances: o intervalo só redesenha. */
+function bottomColor(){ return ((playerColor==='b') !== flipped) ? 'b' : 'w'; }   // a mesma conta do renderBoard
+function startClockTimer(){ stopClockTimer(); clockTimer = setInterval(clockTick, 100); }
+function stopClockTimer(){ if(clockTimer){ clearInterval(clockTimer); clockTimer = null; } }
+function updateTcHint(){
+  const tcv = parseTimeControl(settings.timeControl), live = clock ? clock.key : 'none';
+  $('tc-hint').textContent = !tcv ? 'sem limite de tempo.' : `${tcv.minutes} min + ${tcv.incSec} s por lance`
+    + (live!==settings.timeControl ? ' — vale a partir da próxima nova partida.' : '.');
+}
+function setClock(c){ stopClockTimer(); clock = c; if(c) startClockTimer(); renderClocks(); updateTcHint(); }
+function clockTick(){
+  if(!clock || game.gameOver){ stopClockTimer(); return; }
+  const f = clock.flagged();
+  if(f){ handleFlag(f); return; }
+  renderClocks();
+}
+function handleFlag(color){
+  if(game.gameOver) return;
+  gameToken++; botThinking = false;                  // descarta a resposta do bot que estiver a caminho
+  const o = flagOutcome(game.board, color);
+  game.gameOver = true; game.result = o.result; game.loser = o.loser; game.timeoutDraw = o.draw;
+  viewIdx = null; selected = null; legalTargets = []; pendingPromotion = null;
+  $('promo-modal').classList.remove('show');
+  if(clock) clock.stop();
+  stopClockTimer();
+  playSound('end');
+  updateUI();
+}
+function renderClocks(){
+  const top = $('pl-top'), bot = $('pl-bot');
+  if(!clock){ top.style.display = 'none'; bot.style.display = 'none'; return; }
+  const names = playerNames(), bc = bottomColor(), tc = bc==='w' ? 'b' : 'w', running = clock.running();
+  [[top,tc],[bot,bc]].forEach(([el,c])=>{
+    el.style.display = '';
+    el.querySelector('.pl-dot').className = 'pl-dot ' + c;
+    el.querySelector('.pl-name').textContent = c==='w' ? names.white : names.black;
+    const ms = clock.remaining(c), ck = el.querySelector('.pl-clock'), txt = formatClock(ms);
+    if(ck.textContent!==txt) ck.textContent = txt;
+    ck.classList.toggle('low', ms>0 && ms<CLOCK_LOW_MS);
+    ck.classList.toggle('flag', ms<=0);
+    el.classList.toggle('active', !game.gameOver && game.turn===c);   // de quem é a vez (destaque)
+    el.classList.toggle('running', running===c);                       // relógio de fato correndo
+  });
+}
+
 function newGame(){
   gameToken++; botThinking = false;
   gameSession = newSession();
@@ -5270,6 +5509,8 @@ function newGame(){
   selected=null; legalTargets=[]; lastMove=null; pendingPromotion=null;
   evalHistory=[0]; bestMoveHint=null; stateHistory=[];
   resetTimeline();
+  const tc = parseTimeControl(settings.timeControl);    // a escolha vale a partir daqui (não mexe na partida em curso)
+  setClock(tc ? createClock({baseMs:tc.baseMs, incMs:tc.incMs, key:tc.key, now:()=>Date.now()}) : null);
   $('best-move-status').style.display='none';
   $('move-comment').style.display='none';
   $('promo-modal').classList.remove('show');
@@ -5287,6 +5528,7 @@ function loadLine(sans, color){
   selected=null; legalTargets=[]; lastMove=null; pendingPromotion=null;
   evalHistory=[0]; bestMoveHint=null; stateHistory=[];
   resetTimeline();
+  setClock(null);                      // linhas de abertura e posições soltas são sem relógio
   for(const san of sans){
     const mv = sanToMove(game, san);
     if(!mv) break;
@@ -5329,6 +5571,7 @@ function loadPositionFromRows(rows, turnColor){
   selected=null; legalTargets=[]; lastMove=null; pendingPromotion=null;
   evalHistory=[game.evaluate()]; bestMoveHint=null; stateHistory=[];
   resetTimeline();
+  setClock(null);
   switchTab('jogar');
   updateUI();
   maybeBotTurn();
@@ -5403,6 +5646,7 @@ function submitTypedMove(){
 function resultToken(){
   if(game.result==='checkmate') return game.turn==='w' ? '0-1' : '1-0';
   if(game.result==='resign') return game.loser==='w' ? '0-1' : '1-0';
+  if(game.result==='timeout') return game.timeoutDraw ? '1/2-1/2' : (game.loser==='w' ? '0-1' : '1-0');
   if(['stalemate','threefold','fifty','insufficient'].includes(game.result)) return '1/2-1/2';
   return '*';
 }
@@ -5425,12 +5669,18 @@ function buildPGN(){
     ['White',white], ['Black',black], ['Result',res]
   ];
   if(mode==='bot') head.push([playerColor==='w' ? 'BlackElo' : 'WhiteElo', String(settings.botElo)]);   // Elo só do lado do bot (3200 = máximo)
+  if(clock) head.push(['TimeControl', pgnTimeControl(clock.key)]);
+  if(game.result==='timeout') head.push(['Termination', 'Time forfeit']);
   if(op && op.opening){ head.push(['ECO', op.opening.eco], ['Opening', op.opening.name]); }
   let text = head.map(([k,v])=>`[${k} "${v}"]`).join('\n') + '\n\n';
   let moves = '';
+  let afterComment = false;
   for(let i=0;i<game.history.length;i++){
     if(i%2===0) moves += `${i/2+1}. `;
+    else if(afterComment) moves += `${(i-1)/2+1}... `;       // depois de um comentário o lance das pretas repete o número
     moves += game.history[i] + ' ';
+    afterComment = !!(clock && clock.log[i]!==undefined);
+    if(afterComment) moves += `{[%clk ${formatPgnClk(clock.log[i])}]} `;
   }
   return text + (moves + res).replace(/(.{1,78})(\s|$)/g, '$1\n').trim() + '\n';
 }
@@ -5783,7 +6033,7 @@ document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click', ()=
    Telas: lista com filtros (#gm-*) e revisão estilo "Game Review" (#rv-*), na aba "partidas". */
 /*@@GAMES-UI-START@@*/
 const RV_CLS_LABEL = {melhor:'Melhor lance', excelente:'Excelente', bom:'Bom', imprecisao:'Imprecisão', erro:'Erro', capivarada:'Capivarada'};
-const RV_TERM = {checkmate:'xeque-mate', resign:'desistência', stalemate:'afogamento', threefold:'repetição tripla', fifty:'regra dos 50 lances', insufficient:'material insuficiente'};
+const RV_TERM = {checkmate:'xeque-mate', resign:'desistência', stalemate:'afogamento', threefold:'repetição tripla', fifty:'regra dos 50 lances', insufficient:'material insuficiente', timeout:'tempo esgotado'};
 /* selo de cada lance: texto curto (!!, ?, …) ou SVG; brilhante/grande/forçado reaproveitam SPECIAL_SYMBOLS do engine */
 const RV_SYMBOL = {brilhante:SPECIAL_SYMBOLS.brilhante, grande:SPECIAL_SYMBOLS.grande, forcado:SPECIAL_SYMBOLS.forcado, imprecisao:'?!', erro:'?', capivarada:'??'};
 const RV_SVG = {
@@ -6314,6 +6564,14 @@ function syncButtons(){
       ? `<b>${HUMAN_PROFILE[difficulty].elo}</b> — ${LEVEL_HINTS_HUMAN[difficulty]}`
       : LEVEL_HINTS_MACHINE[difficulty];
   $('level-hint').innerHTML = hint;
+  /* seletor de controle de tempo */
+  const tcv = parseTimeControl(settings.timeControl);
+  const isPreset = !!tcv && TIME_PRESETS.some(p=>p.key===tcv.key);
+  const showCustom = tcCustomOpen || (!!tcv && !isPreset);
+  $('tc-select').value = showCustom ? 'custom' : (tcv ? tcv.key : 'none');
+  $('tc-custom').style.display = showCustom ? '' : 'none';
+  if(tcv && showCustom && document.activeElement!==$('tc-min') && document.activeElement!==$('tc-inc')){ $('tc-min').value = tcv.minutes; $('tc-inc').value = tcv.incSec; }
+  updateTcHint();
   $('opt-book').classList.toggle('active', settings.book);
   $('opt-book').textContent = settings.book ? 'ligado' : 'desligado';
   $('opt-sound').classList.toggle('active', settings.sound);
@@ -6332,6 +6590,30 @@ $('color-black').addEventListener('click', ()=>{ playerColor='b'; flipped=false;
   $('diff-'+d).addEventListener('click', ()=>{ setBotElo(LEVEL_ELOS[d]); syncButtons(); });
 });
 $('elo-slider').addEventListener('input', ()=>{ setBotElo($('elo-slider').value); syncButtons(); });
+/* controle de tempo: vale na próxima "nova partida" (não mexe na partida em curso) */
+let tcCustomOpen = false;
+function tcFromInputs(clampIt){
+  let m = parseFloat($('tc-min').value), i = parseInt($('tc-inc').value, 10);
+  if(clampIt){
+    m = isFinite(m) ? Math.min(CLOCK_MAX_MIN, Math.max(CLOCK_MIN_MIN, m)) : 5;
+    i = isFinite(i) ? Math.min(CLOCK_MAX_INC, Math.max(0, i)) : 0;
+  }
+  return normalizeTimeControl(m + '+' + i);
+}
+$('tc-select').addEventListener('change', ()=>{
+  const v = $('tc-select').value;
+  if(v==='custom'){
+    tcCustomOpen = true;
+    const cur = parseTimeControl(settings.timeControl);
+    if(cur){ $('tc-min').value = cur.minutes; $('tc-inc').value = cur.incSec; }
+    settings.timeControl = tcFromInputs(true);
+  } else { tcCustomOpen = false; settings.timeControl = normalizeTimeControl(v); }
+  syncButtons();
+});
+['input','change'].forEach(ev=>['tc-min','tc-inc'].forEach(id=>$(id).addEventListener(ev, ()=>{
+  const k = tcFromInputs(ev==='change');
+  if(k!=='none'){ settings.timeControl = k; syncButtons(); }
+})));
 if(hasStockfish()){
   $('style-human').title = 'Demora um pouco para responder, como uma pessoa';
   $('style-machine').title = 'Responde na hora com o lance do Stockfish';
