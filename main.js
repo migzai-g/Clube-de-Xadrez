@@ -1,5 +1,10 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
+const { StockfishEngine } = require('./stockfish-engine');
+
+// Stockfish roda num processo filho (o próprio Electron em modo Node) — não trava a janela.
+const engine = new StockfishEngine({ env: { ELECTRON_RUN_AS_NODE: '1' } });
+let mainWin = null;
 
 // Cria a janela principal do app.
 function createWindow() {
@@ -12,14 +17,24 @@ function createWindow() {
     autoHideMenuBar: true,       // menu escondido (Alt abre no Windows/Linux)
     title: 'clube-de-xadrez',
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'), // expõe só window.stockfish.bestMove()
       contextIsolation: true,    // a página não enxerga APIs internas do Electron
       nodeIntegration: false     // o jogo roda 100% como página web, sem Node
     }
   });
 
+  mainWin = win;
+  win.on('closed', () => { if (mainWin === win) mainWin = null; });
+
   // O app inteiro (regras, bot, livro e UI) vive em app/index.html.
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
 }
+
+// A página pede o lance; só aceitamos pedidos vindos da nossa janela.
+ipcMain.handle('stockfish:best-move', (event, req) => {
+  if (!mainWin || event.sender !== mainWin.webContents) throw new Error('remetente não autorizado');
+  return engine.bestMove(req);
+});
 
 app.whenReady().then(() => {
   createWindow();
@@ -29,6 +44,8 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+app.on('will-quit', () => engine.dispose());
 
 // Fecha o app ao fechar a última janela (exceto no macOS, que segue o padrão do sistema).
 app.on('window-all-closed', () => {

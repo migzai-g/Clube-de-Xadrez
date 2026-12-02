@@ -81,7 +81,12 @@ sudo dnf install fuse-libs     # Fedora
 
 ### Jogar
 
-- Bot com 4 níveis e dois estilos:
+- **Bot com Stockfish 19** (WASM lite, roda num processo à parte): 4 níveis — ≈ 1300 / ≈ 1800 / ≈ 2400 Elo (`UCI_Elo`,
+  o mínimo do Stockfish é 1320) e **força máxima** no *mestre*. O livro de aberturas continua valendo antes da busca.
+  Estilo **Humano** = responde com uma pausa de reflexão; **Máquina** = responde na hora.
+  Fora do Electron (abrindo `app/index.html` no navegador) ou se o Stockfish falhar, o bot cai no engine antigo
+  descrito abaixo, que também segue sendo o motor da análise de partidas e da dica de melhor jogada.
+- Engine antigo (fallback), com dois estilos:
   - **Humano** (padrão): joga como uma pessoa — varia os lances, prefere capturas/desenvolvimento/roque,
     às vezes escolhe o 2º ou 3º melhor lance, tem deslizes plausíveis nos níveis baixos, esquece a teoria
     cedo, nem sempre enxerga um mate, e demora mais em posições complicadas (menos em recapturas e
@@ -220,6 +225,9 @@ uma análise em andamento; abrir outra partida cancela a anterior (uma análise 
 npm test
 ```
 
+`npm run test:stockfish` (precisa de `npm install`) testa a integração com o Stockfish: lances legais, mate em 1,
+promoção, partida contra o bot antigo, limite de Elo, validação de entrada e descarte de busca.
+
 Valida o gerador de lances (perft em 5 posições clássicas), todas as linhas do livro de aberturas,
 regras de empate, notação SAN e o bot (mate em 1, uso do livro), o histórico e a análise de partidas
 (inclusive as classificações especiais). Não precisa de `npm install`.
@@ -232,12 +240,15 @@ O teste de interface do histórico e da revisão (lista, filtros, navegação, g
 
 ```
 Clube-de-Xadrez/
-├── main.js            → processo principal do Electron (abre a janela)
+├── main.js            → processo principal do Electron (abre a janela, ponte IPC do Stockfish)
+├── preload.js         → expõe só window.stockfish.bestMove() para a página
+├── stockfish-engine.js → gerencia o Stockfish (processo filho, protocolo UCI)
 ├── package.json       → config do app e do electron-builder
 ├── app/
 │   └── index.html     → o jogo inteiro (HTML + CSS + JS em um arquivo só)
 └── test/
     ├── engine.test.js → testes do engine (npm test)
+    ├── stockfish.test.js → integração com o Stockfish (npm run test:stockfish)
     ├── analysis.test.js → testes da análise de partidas (npm test)
     ├── analysis-ui.test.py → análise na interface, com Worker (Playwright)
     ├── games-ui.test.py → histórico e revisão na interface (python3 test/games-ui.test.py)

@@ -8,7 +8,11 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
-    "test": "node test/engine.test.js && node test/history.test.js && node test/analysis.test.js"
+    "test": "node test/engine.test.js && node test/history.test.js && node test/analysis.test.js",
+    "test:stockfish": "node test/stockfish.test.js"
+  },
+  "dependencies": {
+    "stockfish": "^19.0.1"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -19,7 +23,13 @@
     "productName": "Clube de Xadrez",
     "files": [
       "main.js",
-      "app/**/*"
+      "preload.js",
+      "stockfish-engine.js",
+      "app/**/*",
+      "!node_modules/stockfish/bin/stockfish-19.*",
+      "!node_modules/stockfish/bin/stockfish-19-single.*",
+      "!node_modules/stockfish/bin/stockfish-19-lite.*",
+      "!node_modules/stockfish/bin/stockfish-19-asm.js"
     ],
     "win": {
       "target": "nsis"
@@ -33,6 +43,9 @@
       "target": [
         "dmg"
       ]
-    }
+    },
+    "asarUnpack": [
+      "node_modules/stockfish/bin/stockfish-19-lite-single.*"
+    ]
   }
 }

@@ -4358,6 +4358,56 @@ function showPromotionModal(color){
 }
 
 /* ============== BOT ============== */
+/* Stockfish (via Electron: window.stockfish, definido em preload.js). Fora do Electron, ou se o engine
+   falhar, o bot cai de volta no engine antigo (minimax) e o jogo continua funcionando.
+   elo: limita a força (UCI_Elo, mínimo 1320); null = força total.  ms: tempo de busca por lance. */
+const SF_LEVELS = {
+  1: {elo:1320, ms:250,  label:'≈ 1300'},
+  2: {elo:1800, ms:500,  label:'≈ 1800'},
+  3: {elo:2400, ms:900,  label:'≈ 2400'},
+  4: {elo:null, ms:2000, label:'força máxima'}
+};
+const SF_HINTS = {
+  1:'Stockfish limitado: joga sólido, mas erra como um iniciante.',
+  2:'Stockfish limitado: pune erros táticos, cai em posições complicadas.',
+  3:'Stockfish limitado: raramente erra — nível de jogador forte de clube.',
+  4:'Stockfish sem limite de força. Boa sorte.'
+};
+function hasStockfish(){ return !!(window.stockfish && window.stockfish.bestMove); }
+
+async function stockfishMove(game, level){
+  const cfg = SF_LEVELS[level] || SF_LEVELS[2];
+  const res = await window.stockfish.bestMove({
+    startFen: timeline[0].fen,
+    moves: game.uciList.slice(),
+    elo: cfg.elo,
+    movetime: cfg.ms
+  });
+  return findMoveByUci(game, res.uci);   // null se o lance não for legal aqui
+}
+
+/* Igual ao chooseBotMove (lance forçado e livro de aberturas primeiro), mas a busca é do Stockfish. */
+async function chooseBotMoveAsync(game, level, opts){
+  const legal = game.allLegalMoves(game.turn);
+  if(!legal.length) return {move:null, delay:0, kind:'none'};
+  const human = opts.style==='human';
+  if(!hasStockfish()) return chooseBotMove(game, level, opts);
+  if(legal.length===1) return {move:legal[0], delay: human ? 350+Math.random()*250 : 0, kind:'forced'};
+  if(opts.book){
+    const bm = pickBookMove(game, level, human, legal);
+    if(bm) return {move:bm, delay: human ? 450+Math.random()*900 : 150, kind:'book'};
+  }
+  try {
+    const mv = await stockfishMove(game, level);
+    if(mv) return {move:mv, delay: human ? 300+Math.random()*700 : 0, kind:'stockfish'};
+    console.warn('Stockfish devolveu um lance ilegal; usando o engine antigo.');
+  } catch(err){
+    if(opts.isStale && opts.isStale()) return {move:null, delay:0, kind:'stale'};  // partida já mudou: nada a fazer
+    console.warn('Stockfish indisponível; usando o engine antigo.', err);
+  }
+  return chooseBotMove(game, level, {style:opts.style, book:false});
+}
+
 function botTurn(){
   if(game.gameOver) return;
   const token = gameToken;
@@ -4365,16 +4415,17 @@ function botTurn(){
   $('best-move-status').style.display='none';
   botThinking = true;
   statusEl.innerHTML = `<span class="thinking">Bot pensando</span>`;
-  setTimeout(()=>{
+  setTimeout(async ()=>{
     if(token!==gameToken) return;
     const t0 = Date.now();
-    const choice = chooseBotMove(game, difficulty, {style:settings.style, book:settings.book});
+    const choice = await chooseBotMoveAsync(game, difficulty, {style:settings.style, book:settings.book, isStale:()=>token!==gameToken});
+    if(token!==gameToken) return;
     const wait = Math.max(0, (choice.delay||0) - (Date.now()-t0));
     setTimeout(()=>{
       if(token!==gameToken) return;
       botThinking = false;
       if(choice.move){
-        if(choice.move.promotion) choice.move.promoteTo = 'q';
+        if(choice.move.promotion && !choice.move.promoteTo) choice.move.promoteTo = 'q';
         playMove(choice.move);
       } else {
         updateUI();
@@ -5864,9 +5915,11 @@ function syncButtons(){
   [1,2,3,4].forEach(d=>$('diff-'+d).classList.toggle('active', d===difficulty));
   $('style-human').classList.toggle('active', settings.style==='human');
   $('style-machine').classList.toggle('active', settings.style==='machine');
-  const hint = settings.style==='human'
-    ? `<b>${HUMAN_PROFILE[difficulty].elo}</b> — ${LEVEL_HINTS_HUMAN[difficulty]}`
-    : LEVEL_HINTS_MACHINE[difficulty];
+  const hint = hasStockfish()
+    ? `<b>${SF_LEVELS[difficulty].label}</b> — ${SF_HINTS[difficulty]}`
+    : settings.style==='human'
+      ? `<b>${HUMAN_PROFILE[difficulty].elo}</b> — ${LEVEL_HINTS_HUMAN[difficulty]}`
+      : LEVEL_HINTS_MACHINE[difficulty];
   $('level-hint').innerHTML = hint;
   $('opt-book').classList.toggle('active', settings.book);
   $('opt-book').textContent = settings.book ? 'ligado' : 'desligado';
@@ -5885,6 +5938,10 @@ $('color-black').addEventListener('click', ()=>{ playerColor='b'; flipped=false;
 [1,2,3,4].forEach(d=>{
   $('diff-'+d).addEventListener('click', ()=>{ difficulty=d; syncButtons(); });
 });
+if(hasStockfish()){
+  $('style-human').title = 'Demora um pouco para responder, como uma pessoa';
+  $('style-machine').title = 'Responde na hora com o lance do Stockfish';
+}
 $('style-human').addEventListener('click', ()=>{ settings.style='human'; syncButtons(); });
 $('style-machine').addEventListener('click', ()=>{ settings.style='machine'; syncButtons(); });
 $('opt-book').addEventListener('click', ()=>{ settings.book = !settings.book; syncButtons(); });
