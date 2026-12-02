@@ -85,15 +85,18 @@ sudo dnf install fuse-libs     # Fedora
   o mínimo do Stockfish é 1320) e **força máxima** no *mestre*. O livro de aberturas continua valendo antes da busca.
   Estilo **Humano** = responde com uma pausa de reflexão; **Máquina** = responde na hora.
   Fora do Electron (abrindo `app/index.html` no navegador) ou se o Stockfish falhar, o bot cai no engine antigo
-  descrito abaixo, que também segue sendo o motor da análise de partidas (que não usa o Stockfish).
+  descrito abaixo, que também é o plano B da análise de partidas (que, no Electron, usa o Stockfish — veja
+  [Análise de partidas](#análise-de-partidas)).
 - **Barra/gráfico de avaliação e botão "mostrar melhor jogada" com Stockfish** (nos dois modos, vs bot e sozinho):
   a barra mostra primeiro a avaliação estática, depois uma passada rápida (~0,2 s) e uma mais profunda (~1,2 s) do Stockfish;
   a dica mostra um resultado rápido (~0,3 s) e o refina em seguida (~1,2 s), em força total com 4 linhas (MultiPV), e mostra o melhor lance com nota, o motivo, o **lance humano**
   (o mais provável para um jogador do nível escolhido, calculado sobre as notas do Stockfish), as alternativas
   "também boas" e a profundidade real. A pontuação é sempre do ponto de vista das brancas; mate vira ±(99999 − N×10).
-  São **dois processos do Stockfish**: um joga pelo bot e outro (Hash de 8 MB) só analisa — o build single-thread não aceita
-  `stop` durante a busca, então uma análise nova descarta a anterior da *mesma* instância, e separá-las evita que a avaliação
-  derrube o lance do bot (ou o contrário). Sem Stockfish ou em caso de erro, barra e dica usam o engine antigo.
+  O app usa até **quatro processos do Stockfish**, cada um com um papel (o build single-thread não aceita `stop` durante a
+  busca, então um pedido novo descarta a busca anterior da *mesma* instância; separá-las evita que um uso derrube o outro):
+  `play` (lances do bot), `evaluate` (barra/gráfico de avaliação), `hint` (botão de melhor jogada, aquecido na abertura) e
+  `review` (análise de partidas, criado sob demanda e descartado ao terminar). Sem Stockfish ou em caso de erro, barra e
+  dica usam o engine antigo.
 - Engine antigo (fallback), com dois estilos:
   - **Humano** (padrão): joga como uma pessoa — varia os lances, prefere capturas/desenvolvimento/roque,
     às vezes escolhe o 2º ou 3º melhor lance, tem deslizes plausíveis nos níveis baixos, esquece a teoria
@@ -141,18 +144,51 @@ botões em minúsculas) e peças desenhadas em SVG puro (`<symbol id="pc-p|n|b|r
 
 ## Análise de partidas
 
-Analisa cada lance de uma partida **salva no histórico** (`GameHistory`) com o próprio engine do bot
-(`rootScores` / `minimax` / quiescence), em profundidade fixa e sem limite de tempo — o resultado é
-reproduzível. Roda num Web Worker (a tela não trava); sem Worker, cai para fatias na thread principal.
+Analisa cada lance de uma partida **salva no histórico** (`GameHistory`) em **profundidade fixa** (nunca por tempo), então o
+resultado é reproduzível. No Electron quem analisa é o **Stockfish 19** (`SF_ANALYSIS_DEPTH = 16`); abrindo o HTML no
+navegador, ou se o Stockfish falhar, o app usa o engine antigo (minimax, `ANALYSIS_DEPTH = 4`) como plano B.
 
 ```js
 // console do app (Ctrl+Shift+I), depois de concluir uma partida:
 const id = GameHistory.list()[0].id;
 const rep = await GameAnalysis.run(id, { onProgress:(feito,total)=>console.log(feito+'/'+total) });
+rep.engine; rep.depth;                       // 'stockfish-19' e 16 (ou 'minimax' e 4 no plano B)
 rep.summary.white.accuracy; rep.plies; rep.critical; rep.missed;
-// opções: { depth: 4 (padrão), force: true (ignora o cache), onProgress }
+// opções: { depth (padrão 16 no Stockfish / 4 no minimax), force: true (ignora o cache), engine: 'minimax' (força o antigo), onProgress }
 GameAnalysis.get(id); GameAnalysis.remove(id); GameAnalysis.cancel();
 ```
+
+**Como o Stockfish é usado.** Cada posição da partida (0..n) é buscada **uma vez** com `go depth 16` e MultiPV 2, sempre em
+ordem crescente. A nota do lance jogado vem da 1ª linha da posição anterior, da 2ª se o lance for ela,
+ou da nota da posição seguinte (já em perspectiva das brancas) se não estiver. Posição terminal (mate,
+afogamento, empate por regra) nunca vai para o engine: a nota vem das regras. A 2ª linha é o melhor "outro lance" e basta
+para o *lance único* e para o *todo outro lance fica abaixo de X%*. Usar a nota da posição seguinte compara profundidades
+diferentes (≈ +1 ply para o lance jogado) — um viés pequeno a favor dele, só nos lances que ficaram fora das duas
+melhores linhas. A variação principal (até 8 lances) do Stockfish alimenta `bestSan`/`pv` e o cálculo do sacrifício do
+`brilhante`; o `brilhante` ainda ganha uma busca extra com profundidade 17, só nos candidatos.
+
+**Reprodutibilidade.** A análise usa um processo **novo** (`review`): `ucinewgame`, `Threads 1`, Hash fixo de 64 MB e as
+posições sempre na mesma ordem. Analisar a mesma partida duas vezes dá exatamente os mesmos números (teste em
+`test/review.test.js`). O relatório guarda `engine` (`'stockfish-19'` | `'minimax'`) e `depth`, mostrados na revisão
+("Stockfish 19 · prof 16"). O cache (`clubeXadrez.analysis`) compara engine **e** profundidade; relatório de
+versão anterior (`v` < 3) é refeito, e um sem o campo `engine` é tratado como `minimax` na tela.
+
+**Thread principal, não Worker.** Workers não enxergam `window.stockfish` (a ponte do `preload.js` só existe na página).
+Por isso o caminho do Stockfish é um laço assíncrono com `await` nas chamadas IPC (`analyzeGameWithSearch`): a tela não
+trava, porque a busca roda em outro processo. A decisão é pura e fica no trecho ENGINE (`analyzePlyFromSearch`, recebe a
+busca como função injetada, testável no Node); o minimax continua no Web Worker. Respeita `GameAnalysis.cancel()`,
+`onProgress(feito,total)` e "uma análise por vez". Cancelar ou terminar descarta o processo `review`.
+
+**Plano B.** Sem `window.stockfish`, se o Stockfish falhar no início, ou no meio da análise: tudo que veio do Stockfish é
+descartado e a partida inteira é refeita no minimax (`engine: 'minimax'`, profundidade 4), com o progresso voltando a 0.
+Nunca fica relatório pela metade nem com dados misturados.
+
+**Profundidade padrão.** Medido nesta máquina (1 núcleo, MultiPV 2) em 3 partidas bot x bot de 70–80 meios-lances
+(231 posições): prof 14 ≈ 0,28 s por posição, **prof 16 ≈ 1,0 s** (0,84–1,17 s por partida; a busca mais lenta levou ~7 s).
+Numa abertura simples a prof 16 custa só ≈ 0,65 s, e a 18 ≈ 1,3 s. Com 16 uma partida de 80 meios-lances leva cerca de
+1 a 1,5 min. Pode mudar `SF_ANALYSIS_DEPTH` (topo do bloco `ANÁLISE DE PARTIDAS`) ou passar `run(id, {depth})`; o limite
+aceito pelo engine é 24. O MultiPV é 2 de propósito: com 3 linhas, posições já perdidas (≈ −4000 cp) passavam de 15 s a
+partir da prof 14.
 
 Por lance (`rep.plies[i]`): `evalBefore` / `evalAfter` (centipeões, das brancas; ±10000 = mate), `mateBefore` /
 `mateAfter` (lances até o mate, + brancas / − pretas), `bestSan` e `pv` (melhor continuação), `loss` (pontos
@@ -161,18 +197,19 @@ percentuais de chance de vitória perdidos), `cls` (`melhor`, `excelente`, `bom`
 O resumo traz a precisão de cada lado, a contagem por classe e as listas de momentos críticos e oportunidades
 perdidas. O relatório fica em `localStorage` (`clubeXadrez.analysis`), separado do histórico.
 
-Como é calculado: a nota do melhor lance e a do lance jogado saem da **mesma busca, na mesma profundidade**; a perda
-é a diferença de chance de vitória (curva logística do Lichess) entre as duas; classes: ≤ 2 pp excelente, ≤ 5 bom,
+Como é calculado: a perda é a diferença de chance de vitória (curva logística do Lichess) entre as duas; classes: ≤ 2 pp excelente, ≤ 5 bom,
 ≤ 10 imprecisão, ≤ 20 erro, acima disso capivarada; precisão por lance = fórmula do Lichess, e a do jogador é a média.
-Limites e constantes ficam no topo do bloco `ANÁLISE DE PARTIDAS` do engine. A qualidade acompanha a do engine:
-na profundidade 4 (≈ 1 s por lance) há ruído de horizonte; `depth: 5` é bem mais fiel, mas leva ≈ 8 s por lance.
+Limites e constantes ficam no topo do bloco `ANÁLISE DE PARTIDAS` do engine. As classes e os limites são os mesmos do
+minimax, mas com o Stockfish em profundidade 16 há bem menos ruído de horizonte (menos "erros" falsos). No plano B
+(minimax, profundidade 4) ele continua existindo; `depth: 5` é mais fiel, mas leva ≈ 8 s por lance.
 
 ### Classificações especiais
 
 Além da classe por perda (`cls`, que não mudou), cada lance traz `special` (`brilhante` | `grande` | `livro` |
 `forcado` | `null`) e `specialInfo`. O resumo ganha `summary.white|black.specials` (contagem) e o relatório a lista
 `specials`. Rótulos em `SPECIAL_LABELS`, símbolos em `SPECIAL_SYMBOLS`. Usa só as notas e a melhor linha que a análise
-já calcula (mesma busca, mesma profundidade); o motor, o livro e o histórico não foram alterados. Prioridade quando mais
+já calcula (Stockfish: linhas do MultiPV e variação principal; minimax: a mesma busca); o livro e o histórico não foram
+alterados e `livro`/`forcado` por regra não dependem do engine. Prioridade quando mais
 de uma vale: **forçado > livro > brilhante > grande**. As constantes ficam junto de `MOVE_CLASS_LIMITS`.
 
 - **Lance forçado (`forcado`)**: só existe um lance legal, ou o jogador está em xeque, jogou a única defesa e todo outro
@@ -191,8 +228,8 @@ de uma vale: **forçado > livro > brilhante > grande**. As constantes ficam junt
   Não confundir com a classe `excelente` de `cls` (perda ≤ 2 pp), que continua existindo.
 
 Pensado para ser raro: em partidas do bot, ≈ 1 `grande` a cada 200–300 lances e `brilhante` só em sacrifícios de verdade.
-Limites: na profundidade 4 a busca é rasa, então só sacrifícios cujo ganho aparece em ~4 lances são vistos
-(`depth: 5` enxerga mais). Os relatórios salvos pela versão anterior (`v: 1`) são refeitos sozinhos ao rodar de novo.
+Limites: no plano B (minimax, profundidade 4) a busca é rasa, então só sacrifícios cujo ganho aparece em ~4 lances são
+vistos. Os relatórios salvos por versões anteriores (`v` < 3) são refeitos sozinhos ao rodar de novo.
 
 [↑ índice](#topo)
 
@@ -221,7 +258,7 @@ Selos: `!!` brilhante · `!` melhor lance (`grande`) · livro · `□` forçado 
 `?` erro · `??` capivarada. Quando há classificação especial ela é o selo do lance; senão, a classe por perda. "Melhores
 lances" nos destaques são os `grande` (o melhor lance, e único); os lances de classe `melhor` aparecem nas estatísticas.
 
-A análise abre sozinha se a partida ainda não foi analisada (Web Worker, progresso e botão de cancelar; o tabuleiro já
+A análise abre sozinha se a partida ainda não foi analisada (Stockfish no Electron, Web Worker no plano B; progresso e botão de cancelar; o tabuleiro já
 navega enquanto isso). O relatório fica no cache (`clubeXadrez.analysis`); "reanalisar" refaz. Sair da revisão não cancela
 uma análise em andamento; abrir outra partida cancela a anterior (uma análise por vez).
 
@@ -233,7 +270,8 @@ uma análise em andamento; abrir outra partida cancela a anterior (uma análise 
 npm test
 ```
 
-`npm run test:stockfish` testa a integração com o Stockfish. A parte 1 usa um engine UCI de mentira (`test/fake-uci.js`) e
+`npm run test:stockfish` testa a integração com o Stockfish e a análise de partidas com ele (`test/review.test.js`: mesma partida
+duas vezes = mesmos números, mate do louco e do pastor com `mateAfter` no sinal certo, cancelamento, isolamento). A parte 1 usa um engine UCI de mentira (`test/fake-uci.js`) e
 não precisa de `npm install`: parser de `score cp`/`score mate`, conversão para a perspectiva das brancas, MultiPV, limites,
 validação de entrada e isolamento entre a instância do bot e a de análise. A parte 2 (precisa de `npm install`) usa o
 Stockfish de verdade: lances legais, mate em 1 (cp e mate, brancas e pretas), promoção, partida contra o bot antigo, limite
@@ -244,7 +282,8 @@ incluindo o fallback para o engine antigo.
 Valida o gerador de lances (perft em 5 posições clássicas), todas as linhas do livro de aberturas,
 regras de empate, notação SAN e o bot (mate em 1, uso do livro), o histórico e a análise de partidas
 (inclusive as classificações especiais). Não precisa de `npm install`.
-O teste de interface da análise (Worker, progresso, cache): `python3 test/analysis-ui.test.py`.
+O teste de interface da análise (Worker, progresso, cache): `python3 test/analysis-ui.test.py`. O do caminho com Stockfish
+(stub de `window.stockfish`: progresso, cancelar, cache por engine, plano B, rótulo): `python3 test/review-ui.test.py`.
 O teste de interface do histórico e da revisão (lista, filtros, navegação, gráfico, destaques): `python3 test/games-ui.test.py`.
 
 [↑ índice](#topo)
@@ -253,15 +292,17 @@ O teste de interface do histórico e da revisão (lista, filtros, navegação, g
 
 ```
 Clube-de-Xadrez/
-├── main.js            → processo principal do Electron (abre a janela, ponte IPC; duas instâncias do Stockfish: bot e análise)
-├── preload.js         → expõe só window.stockfish.bestMove() e analyze() para a página
-├── stockfish-engine.js → gerencia o Stockfish (processo filho, UCI): bestMove() e analyze() (score cp/mate, MultiPV)
+├── main.js            → processo principal do Electron (abre a janela, ponte IPC; pool do Stockfish: play, evaluate, hint e review)
+├── preload.js         → expõe só window.stockfish.bestMove(), analyze() e endReview() para a página
+├── stockfish-engine.js → gerencia o Stockfish (processo filho, UCI): bestMove() e analyze() (cp/mate, MultiPV, depth fixa) e o pool
 ├── package.json       → config do app e do electron-builder
 ├── app/
 │   └── index.html     → o jogo inteiro (HTML + CSS + JS em um arquivo só)
 └── test/
     ├── engine.test.js → testes do engine (npm test)
     ├── stockfish.test.js → integração com o Stockfish (npm run test:stockfish)
+    ├── review.test.js → análise de partidas com Stockfish de verdade (npm run test:stockfish)
+    ├── review-ui.test.py → análise com Stockfish simulado na interface (Playwright)
     ├── fake-uci.js    → engine UCI de mentira usado pela parte 1 do teste acima
     ├── stockfish-ui.test.py → barra e dica na interface, com Stockfish simulado (Playwright)
     ├── analysis.test.js → testes da análise de partidas (npm test)

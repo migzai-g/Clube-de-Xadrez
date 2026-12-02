@@ -140,7 +140,7 @@ check('lance calmo de abertura não é grande', p.special!=='grande');
 
 console.log('Relatório com classificações especiais');
 const rep3 = E.analyzeGame(savedGame('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 h3'), {depth:D});
-check('versão do relatório 2 (invalida o cache antigo, sem as classes especiais)', E.ANALYSIS_VERSION===2 && rep3.v===2);
+check('versão do relatório 3 (invalida o cache antigo: v2 sem Stockfish/engine)', E.ANALYSIS_VERSION===3 && rep3.v===3 && rep3.engine==='minimax');
 check('cada lance traz special e specialInfo; cls continua intocado', rep3.plies.every(x=>'special' in x && 'specialInfo' in x && typeof x.cls==='string'));
 check('contagem por lado (summary.*.specials) bate com os lances', ['white','black'].every(sd => { const c = rep3.summary[sd].specials; const col = sd==='white'?'w':'b'; const n = {}; rep3.plies.filter(x=>x.color===col && x.special).forEach(x=>n[x.special]=(n[x.special]||0)+1); return JSON.stringify(c)===JSON.stringify(n); }));
 check('lista report.specials = lances com rótulo, e o livro some depois da teoria', rep3.specials.length===rep3.plies.filter(x=>x.special).length && rep3.specials.every(x=>x.tipo==='livro') && rep3.plies[rep3.plies.length-1].special===null, JSON.stringify(rep3.summary.white.specials));

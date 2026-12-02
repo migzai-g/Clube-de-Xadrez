@@ -3,7 +3,7 @@ const path = require('path');
 const { createPool } = require('./stockfish-engine');
 
 // Stockfish roda em processos filhos (o próprio Electron em modo Node) — não trava a janela.
-// Três instâncias independentes (veja createPool em stockfish-engine.js): o build single-thread não aceita "stop"
+// Instâncias independentes (play, evaluate, hint e, sob demanda, review — veja createPool em stockfish-engine.js): o build single-thread não aceita "stop"
 // durante a busca, então cada pedido novo descarta a busca em curso da MESMA instância. Separadas, o bot, a avaliação
 // e a dica nunca derrubam uma à outra. A da dica é aquecida na abertura para o primeiro clique não pagar o processo frio.
 const pool = createPool({ ELECTRON_RUN_AS_NODE: '1' });
@@ -42,6 +42,12 @@ ipcMain.handle('stockfish:best-move', (event, req) => {
 ipcMain.handle('stockfish:analyze', (event, req) => {
   if (!mainWin || event.sender !== mainWin.webContents) throw new Error('remetente não autorizado');
   return pool.analyze(req);
+});
+
+// Fim/cancelamento da análise de partidas: descarta o processo `review` (libera a memória).
+ipcMain.handle('stockfish:end-review', (event) => {
+  if (!mainWin || event.sender !== mainWin.webContents) throw new Error('remetente não autorizado');
+  pool.endReview();
 });
 
 app.whenReady().then(() => {

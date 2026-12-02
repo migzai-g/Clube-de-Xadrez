@@ -33,7 +33,7 @@ with sync_playwright() as p:
     mg=max(res['gaps']); print('   maior intervalo entre ticks da UI: %.0f ms (análise levou %.0f ms)'%(mg,res['ms']))
     check('thread da interface não travou (maior gap < 250 ms)', mg<250, round(mg))
     check('Nf6?? = capivarada e Qxf7# = melhor', rep['plies'][5]['cls']=='capivarada' and rep['plies'][6]['cls']=='melhor' and rep['plies'][6]['san']=='Qxf7#')
-    check('classificações especiais vêm do Worker: 1.e4 e 1...e5 = livro, Qxf7# sem rótulo', rep['plies'][0]['special']=='livro' and rep['plies'][1]['special']=='livro' and rep['plies'][6]['special'] is None and rep['summary']['white']['specials'].get('livro')==1 and rep['v']==2, [p['special'] for p in rep['plies']])
+    check('classificações especiais vêm do Worker: 1.e4 e 1...e5 = livro, Qxf7# sem rótulo', rep['plies'][0]['special']=='livro' and rep['plies'][1]['special']=='livro' and rep['plies'][6]['special'] is None and rep['summary']['white']['specials'].get('livro')==1 and rep['v']==3 and rep['engine']=='minimax', [p['special'] for p in rep['plies']])
     check('partida analisada = partida salva', rep['gameId']==gid and rep['movesKey']=='e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7')
     check('relatório cacheado em localStorage', pg.evaluate("(id)=>!!GameAnalysis.get(id)", gid))
     r2 = pg.evaluate("""async (id)=>{ const t=performance.now(); const r=await GameAnalysis.run(id,{depth:4}); return {ms:performance.now()-t, workers:window.__workers, same:r.depth===4}; }""", gid)

@@ -2,7 +2,7 @@
    Parte 1 (engine UCI falso, test/fake-uci.js): parser, perspectiva, MultiPV e isolamento das instâncias — não precisa do pacote.
    Parte 2 (Stockfish de verdade): precisa de `npm install` (pacote stockfish). Roda o engine num processo filho, sem Electron. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const { StockfishEngine, createPool, parseInfoLine, toWhiteScore, sideToMove } = require('../stockfish-engine');
+const { StockfishEngine, createPool, parseInfoLine, toWhiteScore, sideToMove, depthTimeout, MAX_DEPTH } = require('../stockfish-engine');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
 const code = html.slice(html.indexOf('/*@@ENGINE-START@@*/'), html.indexOf('/*@@ENGINE-END@@*/'));
@@ -56,7 +56,31 @@ function check(name, ok, extra=''){ console.log((ok?'  ok  ':' FAIL ')+name+(ext
   check('analyze rejeita entrada inválida / injeção de comando', rj===4);
   an = await fa.analyze({startFen:startPos, moves:[], movetime:60, multipv:1});
   check('depois de uma análise com MultiPV alto, o bestMove não herda o MultiPV', (await fa.bestMove({startFen:startPos, moves:[], elo:null, movetime:40})).uci==='e2e4');
+  // profundidade fixa (go depth N): o engine devolve a profundidade pedida; limite máximo; movetime é ignorado quando há depth
+  an = await fa.analyze({startFen:startPos, moves:[], depth:7, multipv:2});
+  check('depth 7: profundidade alcançada = 7 e 2 linhas', an.depth===7 && an.lines.length===2 && an.lines[0].depth===7, 'depth '+an.depth);
+  an = await fa.analyze({startFen:startPos, moves:[], depth:99, movetime:5000, multipv:1});
+  check('depth é limitado a '+MAX_DEPTH+' e vence o movetime (não espera 5 s)', an.depth===MAX_DEPTH, 'depth '+an.depth);
+  check('timeout de segurança cresce com a profundidade e tem piso/teto', depthTimeout(8)>=15000 && depthTimeout(20)>depthTimeout(12) && depthTimeout(24)<=120000);
   fa.dispose();
+
+  // pool: 4ª instância `review`, criada sob demanda, isolada e descartável
+  const rp = createPool({}, o => new StockfishEngine({ ...o, enginePath: FAKE }));
+  check('pool: review não existe até o primeiro pedido', rp.review === null);
+  const rr = await rp.analyze({startFen:startPos, moves:[], depth:9, multipv:3, purpose:'review'});
+  check('pool: purpose review cria a instância própria (distinta das outras três), deterministic e Hash fixo',
+    rr.depth===9 && rp.review && ![rp.play, rp.evaluate, rp.hint].includes(rp.review) && rp.review.deterministic===true && rp.review.hash===64 && rp.evaluate.child===null);
+  const revInst = rp.review;
+  await rp.analyze({startFen:startPos, moves:['e2e4'], movetime:60, multipv:1});            // avaliação
+  await rp.analyze({startFen:startPos, moves:[], movetime:60, multipv:1, purpose:'hint'});  // dica
+  check('pool: avaliação e dica não mexem na instância review', rp.review === revInst && revInst.child !== null);
+  rp.endReview();
+  check('pool: endReview descarta o processo e libera a instância', rp.review === null && revInst.child === null);
+  await rp.analyze({startFen:startPos, moves:[], depth:5, multipv:1, purpose:'review'});
+  const revInst2 = rp.review;
+  check('pool: nova revisão sobe um processo NOVO (sem estado herdado)', revInst2 !== revInst && revInst2.child !== null);
+  rp.dispose();
+  check('pool: dispose também encerra o review', rp.review === null && revInst2.child === null);
 
   // isolamento: a instância de análise não derruba a busca do bot (e uma análise nova substitui a anterior da MESMA instância)
   const botE = new StockfishEngine({ enginePath: FAKE }), anaE = new StockfishEngine({ enginePath: FAKE, hash: 4 });
@@ -187,6 +211,19 @@ function check(name, ok, extra=''){ console.log((ok?'  ok  ':' FAIL ')+name+(ext
   const botAfter = await botSF.bestMove({startFen:start, moves:[], elo:1320, movetime:100});
   check('bestMove segue funcionando depois do analyze (MultiPV volta a 1)', /^[a-h][1-8][a-h][1-8]/.test(botAfter.uci), botAfter.uci);
   botSF.dispose(); sa.dispose();
+
+  // 9) profundidade fixa com Stockfish de verdade
+  const sd = new StockfishEngine({ hash: 16, deterministic: true });
+  const d10 = await sd.analyze({startFen:start, moves:['e2e4'], depth:10, multipv:3});
+  check('go depth 10 com Stockfish real: 3 linhas na profundidade 10', d10.lines.length===3 && d10.lines.every(l=>l.depth>=10), d10.lines.map(l=>l.uci+':'+l.cp+'@'+l.depth).join(' '));
+  const dm = await sd.analyze({startFen:'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', moves:[], depth:8, multipv:2});
+  check('depth + mate: Qxf7# com +99989 e a 2ª linha existe', dm.lines[0].uci==='h5f7' && dm.lines[0].cp===99989 && dm.lines.length===2, dm.lines.map(l=>l.uci+':'+l.cp).join(' '));
+  sd.dispose();
+  // reproduzível: dois processos novos, mesma sequência de posições → números idênticos
+  const seq = async () => { const e = new StockfishEngine({ hash: 16, deterministic: true }); const out = [];
+    for (const m of [[], ['e2e4'], ['e2e4','e7e5'], ['e2e4','e7e5','g1f3']]) out.push(await e.analyze({startFen:start, moves:m, depth:10, multipv:3}));
+    e.dispose(); return JSON.stringify(out); };
+  check('mesma sequência de posições em dois processos novos = exatamente os mesmos números', (await seq()) === (await seq()));
 
   sf.dispose();
   console.log(failed ? `\n${failed} falha(s)` : '\ntudo certo');

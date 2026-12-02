@@ -9,7 +9,7 @@
     "start": "electron .",
     "dist": "electron-builder",
     "test": "node test/engine.test.js && node test/history.test.js && node test/analysis.test.js",
-    "test:stockfish": "node test/stockfish.test.js"
+    "test:stockfish": "node test/stockfish.test.js && node test/review.test.js"
   },
   "dependencies": {
     "stockfish": "^19.0.1"

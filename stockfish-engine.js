@@ -14,6 +14,11 @@ function enginePath() {
 }
 
 const MATE_SCORE = 99999;   // convenção do app: |score| > 90000 é mate
+const REVIEW_HASH_MB = 64; // hash fixo da instância de revisão (reproduzibilidade)
+const MAX_DEPTH = 24;      // limite de profundidade aceito em analyze({depth}) (revisão de partidas)
+
+// Tempo máximo (ms) esperando uma busca de profundidade fixa: ~dobra a cada 2 plies; piso de 15 s, teto de 2 min.
+function depthTimeout(depth) { return Math.min(120000, Math.max(15000, Math.round(5000 + 400 * Math.pow(1.5, depth - 8)))); }
 
 // Valida o pedido (FEN e lances só com caracteres seguros: nada de quebra de linha indo para o stdin do engine).
 function validateRequest(req) {
@@ -55,7 +60,8 @@ function toWhiteScore(info, whiteToMove) {
 
 class StockfishEngine {
   /* opts.env: variáveis extras do processo filho (no Electron: {ELECTRON_RUN_AS_NODE:'1'})
-     opts.hash: MB de hash (padrão 32).  opts.enginePath: outro script UCI (só para testes). */
+     opts.hash: MB de hash (padrão 32).  opts.enginePath: outro script UCI (só para testes).
+     opts.deterministic: Threads 1 + ucinewgame logo depois de subir (revisão de partidas: nada de estado herdado). */
   constructor(opts = {}) {
     this.env = Object.assign({}, process.env, opts.env || {});
     this.enginePath = opts.enginePath || null;
@@ -67,6 +73,7 @@ class StockfishEngine {
     this.buf = '';
     this.sink = null;       // recebe cada linha do engine durante uma análise (linhas "info")
     this.deadReason = null; // por que o processo foi descartado (vira a mensagem do erro da busca interrompida)
+    this.deterministic = !!opts.deterministic;
     this.hash = Math.min(256, Math.max(1, Math.round(+opts.hash) || 32));   // MB de tabela de hash
   }
 
@@ -111,6 +118,7 @@ class StockfishEngine {
       this._send('uci');
       await this._waitFor(/^uciok/, 15000);
       this._send('setoption name Hash value ' + this.hash);
+      if (this.deterministic) { this._send('setoption name Threads value 1'); this._send('ucinewgame'); }
       this._send('isready');
       await this._waitFor(/^readyok/, 15000);
     })().catch(err => { this._reset(); throw err; });
@@ -166,7 +174,8 @@ class StockfishEngine {
     }
   }
 
-  /* req: {startFen, moves, movetime:ms, multipv:1..5}
+  /* req: {startFen, moves, movetime:ms | depth:1..24, multipv:1..5}
+     depth (profundidade fixa, `go depth N`) tem prioridade sobre movetime e é reproduzível; o timeout de segurança cresce com ela.
      → Promise<{depth, lines:[{uci, pv:[uci...], cp, depth}]}>  (melhor linha primeiro).
      `cp` é SEMPRE do ponto de vista das brancas (convenção do app); mate vira ±(99999 - N*10). Sem limite de força. */
   analyze(req) {
@@ -174,14 +183,15 @@ class StockfishEngine {
     if (v) return Promise.reject(new Error(v));
     const movetime = Math.min(10000, Math.max(20, Math.round(+req.movetime) || 1000));
     const multipv = Math.min(5, Math.max(1, Math.round(+req.multipv) || 1));
+    const depth = req.depth == null ? null : Math.min(MAX_DEPTH, Math.max(1, Math.round(+req.depth) || 1));
     if (this.active) this._reset('busca substituída');   // mesma razão do bestMove: "stop" não funciona no build single-thread
-    const run = () => this._analyze(req.startFen, req.moves, movetime, multipv);
+    const run = () => this._analyze(req.startFen, req.moves, movetime, multipv, depth);
     const p = this.chain.then(run, run);
     this.chain = p.catch(() => {});
     return p;
   }
 
-  async _analyze(startFen, moves, movetime, multipv) {
+  async _analyze(startFen, moves, movetime, multipv, depth) {
     await this._start();
     const whiteToMove = sideToMove(startFen, moves.length) === 'w';
     const byPv = new Map();
@@ -196,8 +206,8 @@ class StockfishEngine {
     this._send('position fen ' + startFen + (moves.length ? ' moves ' + moves.join(' ') : ''));
     this.active = true;
     try {
-      this._send('go movetime ' + movetime);
-      const line = await this._waitFor(/^bestmove|^__dead__$/, movetime + 8000);
+      this._send(depth ? 'go depth ' + depth : 'go movetime ' + movetime);
+      const line = await this._waitFor(/^bestmove|^__dead__$/, depth ? depthTimeout(depth) : movetime + 8000);
       if (line === '__dead__') throw new Error('stockfish ' + (this.deadReason || 'encerrou'));
       const lines = [...byPv.keys()].sort((a, b) => a - b).map(k => {
         const i = byPv.get(k);
@@ -220,23 +230,35 @@ class StockfishEngine {
   dispose() { this._reset(); }
 }
 
-/* As três instâncias do app. O build single-thread não aceita "stop" durante a busca, então cada pedido novo descarta a
+/* As instâncias do app. O build single-thread não aceita "stop" durante a busca, então cada pedido novo descarta a
    busca em curso da MESMA instância; por isso cada uso tem a sua:
      play     → lances do bot
      evaluate → barra de avaliação / gráfico (roda após cada lance)
      hint     → botão "mostrar melhor jogada" (pedidos com purpose:'hint'); aquecida na abertura, nunca disputa com a avaliação.
+     review   → análise de partidas (purpose:'review', profundidade fixa). Criada SOB DEMANDA, com processo novo (Threads 1,
+                Hash fixo, ucinewgame) e descartada por endReview() ao terminar/cancelar; nunca é derrubada pelas outras.
    `make` existe só para os testes (engine falso). */
 function createPool(env, make = o => new StockfishEngine(o)) {
   const play = make({ env });
   const evaluate = make({ env, hash: 8 });
   const hint = make({ env, hash: 8 });
-  return {
+  let review = null;
+  const pool = {
     play, evaluate, hint,
+    get review() { return review; },
     bestMove: req => play.bestMove(req),
-    analyze: req => (req && req.purpose === 'hint' ? hint : evaluate).analyze(req),
+    analyze: req => {
+      if (req && req.purpose === 'review') {
+        if (!review) review = make({ env, hash: REVIEW_HASH_MB, deterministic: true });
+        return review.analyze(req);
+      }
+      return (req && req.purpose === 'hint' ? hint : evaluate).analyze(req);
+    },
+    endReview() { if (review) { const r = review; review = null; r.dispose(); } },
     warmHint: () => hint.warm(),
-    dispose() { play.dispose(); evaluate.dispose(); hint.dispose(); }
+    dispose() { play.dispose(); evaluate.dispose(); hint.dispose(); pool.endReview(); }
   };
+  return pool;
 }
 
-module.exports = { StockfishEngine, createPool, enginePath, parseInfoLine, toWhiteScore, sideToMove };
+module.exports = { StockfishEngine, createPool, enginePath, parseInfoLine, toWhiteScore, sideToMove, depthTimeout, MAX_DEPTH };

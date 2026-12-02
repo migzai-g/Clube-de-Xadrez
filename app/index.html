@@ -3462,8 +3462,12 @@ function chooseBotMove(game, level, opts){
      3) perda = diferença de chance de vitória (curva logística) entre os dois;
      4) a melhor continuação vem de minimax, seguindo o melhor lance de cada posição.
    Notas: centipeões; internamente "de quem joga" (+ = bom p/ quem joga), no relatório "das brancas". */
-const ANALYSIS_VERSION = 2;   // 2: + classificações especiais (brilhante, grande, livro, forçado)
-const ANALYSIS_DEPTH = 4;        // profundidade da busca (lances à frente + quiescence)
+const ANALYSIS_VERSION = 3;   // 2: + classificações especiais (brilhante, grande, livro, forçado); 3: + Stockfish em profundidade fixa (campo engine)
+const ANALYSIS_DEPTH = 4;        // profundidade da busca do engine antigo (minimax; também o plano B da análise)
+const SF_ANALYSIS_DEPTH = 16;    // profundidade FIXA do Stockfish na análise (medido: ~0,65 s/posição, partida de 40 lances ≈ 1 min)
+const SF_MULTIPV = 2;            // linhas por posição: 1ª = melhor, 2ª = melhor "outro lance" (basta p/ lance único e othersBelow; MultiPV 3 trava em posições perdidas)
+const SF_PV_PLIES = 8;           // lances da variação principal do Stockfish usados para medir sacrifícios
+const ENGINE_SF = 'stockfish-19', ENGINE_MINIMAX = 'minimax';   // valores do campo `engine` do relatório
 const ANALYSIS_MARGIN = 150;     // rootScores: lances até 150 cp abaixo do melhor têm nota exata
 const ANALYSIS_PV_PLIES = 4;     // tamanho da melhor continuação (inclui o melhor lance)
 // perda de chance de vitória (pontos percentuais) até a qual cada classe vale; acima do último = capivarada
@@ -3765,13 +3769,185 @@ function analyzePly(game, uci, depth, ply){
   return out;
 }
 
+/* ---- Análise com Stockfish (profundidade fixa). A decisão é PURA: recebe as buscas já feitas por uma função assíncrona
+   injetada (`S.pos(i)` = posição depois de i meios-lances; `S.deep(i)` = a mesma com profundidade +1), então roda no Node
+   sem Electron e sem `window`. Cada busca devolve {depth, lines:[{uci, pv:[uci..], cp, depth}]} com `cp` das BRANCAS e mate
+   como ±(99999 − N×10) (N = lances até o mate). Internamente usamos a nota "de quem joga o lance analisado", como o minimax. ---- */
+
+// mate N (lances) de quem fez o lance, visto de ANTES do lance, no formato do pool
+function sfMateN(score){ return Math.max(1, Math.round((99999 - Math.abs(score))/10)); }
+// nota (de quem fez o lance) da posição SEGUINTE → nota do lance visto da posição anterior. Mate a favor de quem jogou
+// precisa de +1 (o lance jogado já conta como o 1º lance dele); mate contra mantém N.
+function sfScoreFromNext(s){
+  if(Math.abs(s) <= MATE_SCORE) return s;
+  const n = sfMateN(s);
+  return s > 0 ? 99999 - 10*(n+1) : -(99999 - 10*n);
+}
+// "todo outro lance fica a limitWin% de vitória ou menos?" com as linhas do MultiPV (a 2ª linha é o melhor outro lance)
+function sfOthersBelow(L, uci, limitWin){
+  if(limitWin < 1) return false;
+  const limit = Math.floor(cpFromWinPct(limitWin));
+  const other = L.find(x => x.uci !== uci);
+  return !other || other.score <= limit;
+}
+// como principalLineDetail, mas a continuação vem do Stockfish (lances UCI); `settle` segue a troca com o engine local
+function pvDetailUci(game, pvUci, settle){
+  const pg = game.clone(), mover = game.turn, san = [], mat = [];
+  let last = null;
+  for(const u of pvUci){
+    const m = findMoveByUci(pg, u);
+    if(!m) break;
+    pg.makeMove(m); last = m;
+    san.push(pg.history[pg.history.length-1]); mat.push(materialBalance(pg, mover));
+    if(pg.gameOver) break;
+  }
+  let end = mat.length ? mat[mat.length-1] : 0;
+  for(let k=0; k<(settle||0) && last && last.capture && !pg.gameOver; k++){
+    const nx = minimax(pg, 1, -Infinity, Infinity, pg.turn==='w', 0).move;
+    if(!nx) break;
+    pg.makeMove(nx); last = nx; end = materialBalance(pg, mover);
+  }
+  return {san, mat, end, mate: pg.result==='checkmate'};
+}
+
+// Analisa UM lance com buscas do Stockfish. `game` está na posição antes do lance e é avançado até depois dele.
+// Nota do lance jogado: 1ª linha ou outra linha da posição anterior → a nota dela; fora das linhas → nota da posição
+// seguinte (já em perspectiva das brancas); posição seguinte terminal → regras do jogo (nunca vai para o engine).
+async function analyzePlyFromSearch(game, uci, ply, S){
+  const color = game.turn, sign = color==='w' ? 1 : -1;
+  const played = findMoveByUci(game, uci);
+  if(!played) throw new Error('lance ilegal na partida salva: '+uci+' (lance '+ply+')');
+  const cur = await S.pos(ply-1);
+  const L = cur.lines.map(l => ({uci:l.uci, pv:l.pv||[l.uci], score: sign*l.cp, depth:l.depth}));
+  const best = L[0];
+  if(!findMoveByUci(game, best.uci)) throw new Error('lance do Stockfish ilegal: '+best.uci);
+  const after = game.clone();
+  after.makeMove(findMoveByUci(after, uci));
+
+  let sc, nxt = null;
+  if(after.gameOver) sc = after.result==='checkmate' ? 99999 - 10 : 0;      // mate em 1 de quem jogou / empate por regra
+  else {
+    const e = L.find(x => x.uci===uci);
+    if(e) sc = e.score;
+    else { nxt = await S.pos(ply); sc = sfScoreFromNext(sign*nxt.lines[0].cp); }
+  }
+  const bestScore = Math.max(best.score, sc);
+  const wBest = winPct(bestScore), wPlayed = winPct(sc);
+  const loss = Math.max(0, wBest - wPlayed);
+  const cls = (sc >= bestScore) ? 'melhor' : classifyLoss(Math.max(loss, 1e-9));
+
+  let missed = null;
+  if(sc < bestScore){
+    if(bestScore > MATE_SCORE && sc <= MATE_SCORE) missed = 'mate';
+    else if(loss >= MISS_MIN_LOSS && wBest >= MISS_MIN_WIN) missed = 'vantagem';
+  }
+
+  // lance único: a 2ª linha (melhor "outro lance") fica ≥ CRITICAL_GAP pp abaixo da 1ª
+  const only = L.length > 1 && (winPct(best.score) - winPct(L[1].score)) >= CRITICAL_GAP;
+  const critical = [];
+  if(only) critical.push('unico');
+  if(cls==='erro' || cls==='capivarada') critical.push('erro');
+
+  const isBest = sc >= best.score;
+  let bestUci = best.uci, pvUci = best.pv;
+  if(isBest){
+    bestUci = uci;
+    const e = L.find(x => x.uci===uci);
+    pvUci = e ? e.pv : [uci].concat(nxt ? (nxt.lines[0].pv || []) : []);
+    if(pvUci[0] !== uci) pvUci = [uci].concat(pvUci);
+  }
+
+  const legal = game.allLegalMoves(color).length, inCheck = game.isInCheck(color);
+  const bookHit = bookInfo(game, uci);
+  const lastMv = game.moveLog.length ? game.moveLog[game.moveLog.length-1] : null;
+  const recapture = !!(lastMv && lastMv.capture && lastMv.to.row===played.to.row && lastMv.to.col===played.to.col);
+  const mover = game.board[played.from.row][played.from.col];
+  const victim = played.capture ? (game.board[played.to.row][played.to.col] || {type:'p'}) : null;
+  const obvious = !!played.promotion || !!(victim && PIECE_VALUE[victim.type] >= PIECE_VALUE[mover.type]);
+  const facts = {legal, inCheck, only, bookHit:!!bookHit, isBest, mate:false, recapture, obvious,
+                 wPlayed, sac:0, altBrilliant:false, altGreat:false, confirmed:true};
+  const settled = isBest && legal>1 && !bookHit;
+  const tryBrilliant = settled && !inCheck && wPlayed >= BRILLIANT_MIN_WIN;
+  const base = tryBrilliant ? materialBalance(game, color) : 0;
+  const already = tryBrilliant ? threatLoss(game, color) : 0;
+
+  const det = pvDetailUci(game, pvUci.slice(0, SF_PV_PLIES), tryBrilliant ? SAC_SETTLE_PLIES : 0);
+  if(!det.san.length) throw new Error('variação do Stockfish inválida (lance '+ply+')');
+  const pv = det.san.slice(0, ANALYSIS_PV_PLIES);
+  const bestSan = det.san[0];
+  if(tryBrilliant) facts.sac = Math.max(0, base - det.end - already);
+  if(isBest) facts.mate = after.result==='checkmate';
+  if(!facts.mate){
+    if(facts.sac >= SAC_MIN) facts.altBrilliant = sfOthersBelow(L, uci, Math.min(wPlayed - BRILLIANT_GAP, BRILLIANT_ALT_MAX));
+    if(settled && only && !recapture && !obvious && wPlayed >= GREAT_MIN_WIN) facts.altGreat = sfOthersBelow(L, uci, wPlayed - GREAT_GAP);
+  }
+
+  let special = decideSpecial(facts), specialInfo = null;
+  if(special==='brilhante'){
+    // confirmação: uma busca com profundidade +1 só para este candidato; o lance tem que continuar entre as melhores linhas
+    const dp = await S.deep(ply-1);
+    const e = dp.lines.find(l => l.uci===uci);
+    facts.confirmed = !!e && winPct(sign*e.cp) >= BRILLIANT_MIN_WIN;
+    special = decideSpecial(facts);
+    if(special==='brilhante') specialInfo = {sacrificio: Math.round(facts.sac)};
+  } else if(special==='livro' && bookHit.name) specialInfo = {eco: bookHit.eco, abertura: bookHit.name};
+
+  const mateOf = s => Math.abs(s) > MATE_SCORE ? sign*Math.sign(s)*sfMateN(s) : null;
+  const out = {
+    ply, color, san:null, uci,
+    evalBefore: Math.max(-10000, Math.min(10000, sign*bestScore)),
+    evalAfter:  Math.max(-10000, Math.min(10000, sign*sc)),
+    mateBefore: mateOf(bestScore),
+    mateAfter:  mateOf(sc),
+    bestUci, bestSan, pv,
+    loss: Math.round(loss*10)/10,
+    accuracy: Math.round(moveAccuracy(loss)*10)/10,
+    cls, missed, critical: critical.length ? critical : null,
+    special, specialInfo,
+    depth: cur.depth
+  };
+  game.makeMove(played);
+  out.san = game.history[game.history.length-1];
+  return out;
+}
+
+/* Partida inteira com Stockfish. searchFn({startFen, moves:[uci..], depth, multipv}) → Promise<{depth, lines}> (injetada: no app
+   é window.stockfish.analyze com purpose:'review'). As posições são buscadas sempre em ordem crescente (reproduzível) e cada
+   uma só uma vez. opts: {onProgress(feito,total), shouldStop()} — shouldStop()===true aborta com 'análise cancelada'. */
+async function analyzeGameWithSearch(rec, depth, searchFn, opts){
+  opts = opts || {};
+  const movesUci = rec.moves.map(m => m.uci), n = movesUci.length;
+  const stop = () => { if(opts.shouldStop && opts.shouldStop()) throw new Error('análise cancelada'); };
+  const cache = new Map();
+  const run = (key, i, d) => {
+    if(!cache.has(key)) cache.set(key, (async () => {
+      stop();
+      const r = await searchFn({startFen: rec.startFen, moves: movesUci.slice(0, i), depth: d, multipv: SF_MULTIPV});
+      stop();
+      if(!r || !Array.isArray(r.lines) || !r.lines.length || !r.lines.every(l => l && typeof l.uci==='string' && Number.isFinite(l.cp)))
+        throw new Error('resposta inválida do Stockfish');
+      return r;
+    })());
+    return cache.get(key);
+  };
+  const S = {pos: i => run('p'+i, i, depth), deep: i => run('d'+i, i, depth+1)};
+  const g = gameFromFEN(rec.startFen), plies = [];
+  for(let i=0; i<n; i++){
+    stop();
+    plies.push(await analyzePlyFromSearch(g, movesUci[i], i+1, S));
+    cache.delete('p'+i); cache.delete('d'+i);
+    if(opts.onProgress) opts.onProgress(i+1, n);
+  }
+  return buildAnalysisReport(rec, plies, depth, ENGINE_SF);
+}
+
 // gerador: um resultado por lance (permite fatiar o trabalho e informar progresso)
 function* analyzePlies(rec, depth){
   const g = gameFromFEN(rec.startFen);
   for(let i=0;i<rec.moves.length;i++) yield analyzePly(g, rec.moves[i].uci, depth, i+1);
 }
 
-function buildAnalysisReport(rec, plies, depth){
+function buildAnalysisReport(rec, plies, depth, engine){
   const side = {w:{name:rec.white, moves:0, accuracy:null, counts:{}, specials:{}, missed:0}, b:{name:rec.black, moves:0, accuracy:null, counts:{}, specials:{}, missed:0}};
   const sum = {w:0, b:0};
   for(const p of plies){
@@ -3783,7 +3959,7 @@ function buildAnalysisReport(rec, plies, depth){
   }
   for(const c of ['w','b']) side[c].accuracy = side[c].moves ? Math.round(sum[c]/side[c].moves*10)/10 : null;
   return {
-    v: ANALYSIS_VERSION, gameId: rec.id, depth,
+    v: ANALYSIS_VERSION, gameId: rec.id, depth, engine: engine || ENGINE_MINIMAX,
     movesKey: rec.moves.map(m=>m.uci).join(' '),          // identifica a partida analisada (invalida o cache se mudar)
     plies,
     summary: {white: side.w, black: side.b},
@@ -3918,7 +4094,8 @@ const GameHistory = {
 };
 /*@@HISTORY-END@@*/
 /* ============== ANÁLISE DE PARTIDAS: execução em segundo plano + cache ==============
-   Usa a partida salva em GameHistory (startFen + lances em UCI). A busca roda num Web Worker montado
+   Usa a partida salva em GameHistory (startFen + lances em UCI). Com window.stockfish (Electron) a busca é do Stockfish em
+   profundidade fixa, num laço assíncrono na thread principal (a busca roda em outro processo); sem ele, ou se ele falhar, roda num Web Worker montado
    a partir do próprio trecho do engine (assim a tela não trava); sem Worker, cai para fatias na thread
    principal (um lance por vez). O relatório fica em localStorage, separado do histórico.
      GameAnalysis.run(id, {depth, force, onProgress(feito,total)}) -> Promise<relatório>
@@ -3957,62 +4134,88 @@ const GameAnalysis = {
     try{ localStorage.setItem(ANALYSIS_KEY, JSON.stringify(all)); return true; }catch(e){ return false; }
   },
   cancel(){ if(this._job) this._job.finish(new Error('análise cancelada')); },
+  // Stockfish disponível? (só existe na página do Electron: o Worker não enxerga window.stockfish)
+  _sfAvailable(opts){ return !(opts && opts.engine===ENGINE_MINIMAX) && hasStockfishAnalysis(); },
   run(id, opts){
     opts = opts || {};
     const rec = GameHistory.get(id);
     if(!rec) return Promise.reject(new Error('partida não encontrada no histórico: '+id));
     if(!rec.moves.length) return Promise.reject(new Error('partida sem lances'));
-    const depth = opts.depth || ANALYSIS_DEPTH;
+    const useSF = this._sfAvailable(opts);
+    const engine = useSF ? ENGINE_SF : ENGINE_MINIMAX;
+    const depth = opts.depth || (useSF ? SF_ANALYSIS_DEPTH : ANALYSIS_DEPTH);
     const cached = this.get(id);
-    if(cached && !opts.force && cached.depth===depth && cached.movesKey===rec.moves.map(m=>m.uci).join(' ')) return Promise.resolve(cached);
+    // o cache considera engine e profundidade: relatório do minimax não vale quando o Stockfish está disponível (e vice-versa)
+    if(cached && !opts.force && cached.depth===depth && (cached.engine||ENGINE_MINIMAX)===engine && cached.movesKey===rec.moves.map(m=>m.uci).join(' ')) return Promise.resolve(cached);
     if(this._job) return (this._job.id===id && this._job.depth===depth) ? this._job.promise : Promise.reject(new Error('já existe uma análise em andamento'));
 
     const input = {id:rec.id, white:rec.white, black:rec.black, startFen:rec.startFen, moves:rec.moves.map(m=>({san:m.san, uci:m.uci}))};
     const job = this._job = {id, depth};
     job.promise = new Promise((resolve, reject)=>{
-      let worker = null, url = null, done = false;
+      let worker = null, url = null, done = false, sf = false;
       job.finish = (err, report)=>{
         if(done) return; done = true;
         if(this._job===job) this._job = null;
         if(worker) worker.terminate();
         if(url) URL.revokeObjectURL(url);
+        if(sf) endReview();                                   // fim ou cancelamento: descarta o processo `review` (libera a memória)
         if(err) reject(err); else resolve(report);
       };
       const progress = (n)=>{ if(opts.onProgress) opts.onProgress(n, input.moves.length); };
-      const inChunks = ()=>{                                   // plano B: um lance por fatia, na thread principal
-        const it = analyzePlies(input, depth), plies = [];
+      // ---- plano B / caminho antigo: minimax (Web Worker; sem Worker, fatias na thread principal) ----
+      const mmDepth = useSF ? ANALYSIS_DEPTH : depth;
+      const inChunks = ()=>{
+        const it = analyzePlies(input, mmDepth), plies = [];
         const tick = ()=>{
           if(done) return;
           try{
             const n = it.next();
-            if(n.done){ const rep = buildAnalysisReport(input, plies, depth); this._save(rep); job.finish(null, rep); return; }
+            if(n.done){ const rep = buildAnalysisReport(input, plies, mmDepth, ENGINE_MINIMAX); this._save(rep); job.finish(null, rep); return; }
             plies.push(n.value); progress(plies.length);
             setTimeout(tick, 20);
           }catch(e){ job.finish(e); }
         };
         setTimeout(tick, 20);
       };
-      try{
-        url = URL.createObjectURL(new Blob([analysisWorkerSource()], {type:'text/javascript'}));
-        worker = new Worker(url);
-      }catch(e){ worker = null; }
-      if(!worker){ inChunks(); return; }
-      let started = false;
-      worker.onmessage = ev=>{
-        const m = ev.data; started = true;
-        if(m.type==='progress') progress(m.done);
-        else if(m.type==='done'){ this._save(m.report); job.finish(null, m.report); }
-        else job.finish(new Error(m.message));
+      const viaMinimax = (fallback)=>{
+        if(fallback) progress(0);                                // recomeçou do zero no plano B: a barra de progresso volta ao início
+        try{
+          url = URL.createObjectURL(new Blob([analysisWorkerSource()], {type:'text/javascript'}));
+          worker = new Worker(url);
+        }catch(e){ worker = null; }
+        if(!worker){ inChunks(); return; }
+        let started = false;
+        worker.onmessage = ev=>{
+          const m = ev.data; started = true;
+          if(m.type==='progress') progress(m.done);
+          else if(m.type==='done'){ this._save(m.report); job.finish(null, m.report); }
+          else job.finish(new Error(m.message));
+        };
+        worker.onerror = ev=>{
+          if(started) { job.finish(new Error('falha no worker de análise: '+(ev.message||''))); return; }
+          worker.terminate(); worker = null; inChunks();         // worker não subiu: usa o plano B
+        };
+        worker.postMessage({rec:input, depth:mmDepth});
       };
-      worker.onerror = ev=>{
-        if(started) { job.finish(new Error('falha no worker de análise: '+(ev.message||''))); return; }
-        worker.terminate(); worker = null; inChunks();         // worker não subiu: usa o plano B
-      };
-      worker.postMessage({rec:input, depth});
+      // ---- caminho novo: Stockfish em profundidade fixa, laço assíncrono na thread principal (IPC não trava a tela) ----
+      if(!useSF){ viaMinimax(); return; }
+      sf = true;
+      analyzeGameWithSearch(input, depth, req => window.stockfish.analyze(Object.assign({purpose:'review'}, req)),
+        {onProgress:(d)=>progress(d), shouldStop:()=>done})
+        .then(rep=>{
+          if(done) return;
+          this._save(rep); job.finish(null, rep);
+        })
+        .catch(err=>{
+          if(done) return;                                       // cancelado pelo usuário: já resolvido em job.finish
+          endReview(); sf = false;                               // falhou (no início ou no meio): descarta TUDO e refaz no minimax
+          viaMinimax(true);
+        });
     });
     return job.promise;
   }
 };
+function endReview(){ try{ if(window.stockfish && window.stockfish.endReview) window.stockfish.endReview().catch(()=>{}); }catch(e){} }
 
 
 const $ = id => document.getElementById(id);
@@ -5734,7 +5937,7 @@ function rvRenderAcc(){
   if(rv.rep){
     const s = rv.rep.summary;
     const one = (c, side) => `<div class="rv-acc-box"><div class="rv-acc-name">${glyph(c,'k')}<span>${esc(side.name)}</span></div><div class="rv-acc-num">${side.accuracy==null ? '—' : pt1(side.accuracy)}<small>%</small></div><div class="rv-acc-sub">${side.moves} ${side.moves===1?'lance':'lances'}</div></div>`;
-    box.innerHTML = `<div class="rv-acc">${one('w', s.white)}${one('b', s.black)}</div><div class="rv-note">média da precisão de cada lance, calculada pelo motor do app (profundidade ${rv.rep.depth}).</div>`;
+    box.innerHTML = `<div class="rv-acc">${one('w', s.white)}${one('b', s.black)}</div><div class="rv-note">média da precisão de cada lance, calculada ${rv.rep.engine==='stockfish-19' ? 'pelo Stockfish 19 · prof '+rv.rep.depth : 'pelo motor do app (profundidade '+rv.rep.depth+')'}.</div>`;
   } else if(rvJob && rvJob.id===rv.id){
     box.innerHTML = `<div class="rv-note" style="margin-top:0" id="rv-prog-text"></div><div class="rv-prog"><div id="rv-prog-fill"></div></div><button class="btn" id="rv-cancel" type="button">cancelar análise</button>`;
     rvRenderProgress();
