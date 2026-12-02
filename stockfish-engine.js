@@ -214,7 +214,29 @@ class StockfishEngine {
     }
   }
 
+  /* Sobe o processo e deixa o engine pronto (uci/readyok) sem buscar nada: o primeiro pedido real não paga a inicialização. */
+  warm() { return this._start(); }
+
   dispose() { this._reset(); }
 }
 
-module.exports = { StockfishEngine, enginePath, parseInfoLine, toWhiteScore, sideToMove };
+/* As três instâncias do app. O build single-thread não aceita "stop" durante a busca, então cada pedido novo descarta a
+   busca em curso da MESMA instância; por isso cada uso tem a sua:
+     play     → lances do bot
+     evaluate → barra de avaliação / gráfico (roda após cada lance)
+     hint     → botão "mostrar melhor jogada" (pedidos com purpose:'hint'); aquecida na abertura, nunca disputa com a avaliação.
+   `make` existe só para os testes (engine falso). */
+function createPool(env, make = o => new StockfishEngine(o)) {
+  const play = make({ env });
+  const evaluate = make({ env, hash: 8 });
+  const hint = make({ env, hash: 8 });
+  return {
+    play, evaluate, hint,
+    bestMove: req => play.bestMove(req),
+    analyze: req => (req && req.purpose === 'hint' ? hint : evaluate).analyze(req),
+    warmHint: () => hint.warm(),
+    dispose() { play.dispose(); evaluate.dispose(); hint.dispose(); }
+  };
+}
+
+module.exports = { StockfishEngine, createPool, enginePath, parseInfoLine, toWhiteScore, sideToMove };

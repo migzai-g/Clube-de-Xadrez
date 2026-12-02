@@ -15,7 +15,7 @@ window.__calls = {analyze: [], best: 0, mode: 'ok'};
 const uciOf = m => 'abcdefgh'[m.from.col] + (8-m.from.row) + 'abcdefgh'[m.to.col] + (8-m.to.row) + (m.promotion ? 'q' : '');
 window.stockfish = {
   analyze: async (req) => {
-    window.__calls.analyze.push({ms: req.movetime, mpv: req.multipv});
+    window.__calls.analyze.push({ms: req.movetime, mpv: req.multipv, purpose: req.purpose});
     if (window.__calls.mode === 'fail') throw new Error('boom');
     await new Promise(r => setTimeout(r, (window.__calls.stockfishDelay && req.movetime > 300) ? window.__calls.stockfishDelay : 60));
     const sign = game.turn === 'w' ? 1 : -1;
@@ -47,6 +47,7 @@ with sync_playwright() as p:
     lab = pg.inner_text('#evalbar-label')
     check('barra de avaliação usa o Stockfish (prof 22)', 'prof 22' in lab, lab)
     n = pg.evaluate('window.__calls.analyze.length')
+    check('avaliação NÃO usa a instância da dica (purpose != hint)', pg.evaluate('window.__calls.analyze.every(c=>c.purpose !== "hint")'), pg.evaluate('JSON.stringify(window.__calls.analyze)'))
     check('avaliação pediu 2 passadas (rápida e profunda) com MultiPV 1', n == 2 and pg.evaluate('window.__calls.analyze.map(c=>c.mpv)') == [1, 1], pg.evaluate('JSON.stringify(window.__calls.analyze)'))
     # pretas jogam: cp das brancas = -(40) → barra negativa
     check('pontuação em perspectiva das brancas (pretas jogam: −0.4)', lab.startswith('−0.4') or lab.startswith('-0.4'), lab)
@@ -59,6 +60,7 @@ with sync_playwright() as p:
     check('dica mostra o lance humano', 'Lance humano' in box, box)
     check('dica mostra alternativas "Também boas"', 'Também boas' in box, box)
     check('dica pediu 2 passadas (rápida 300 ms e refinada 1200 ms) com MultiPV 4', pg.evaluate('window.__calls.analyze.slice(-2).map(c=>c.ms+":"+c.mpv)') == ['300:4', '1200:4'], pg.evaluate('JSON.stringify(window.__calls.analyze.slice(-2))'))
+    check('dica pede as duas passadas à instância dedicada (purpose=hint)', pg.evaluate('window.__calls.analyze.slice(-2).map(c=>c.purpose)') == ['hint', 'hint'], pg.evaluate('JSON.stringify(window.__calls.analyze.slice(-2))'))
     check('lance sugerido é legal e fica destacado', pg.evaluate('!!bestMoveHint && game.allLegalMoves(game.turn).some(m=>m.from.row===bestMoveHint.from.row&&m.to.col===bestMoveHint.to.col)') and pg.locator('.best-from').count() == 1)
     check('botão volta ao normal', pg.inner_text('#best-move') == 'mostrar melhor jogada' and pg.is_enabled('#best-move'))
     # a dica rápida aparece antes da refinada

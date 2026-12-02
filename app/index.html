@@ -4379,12 +4379,13 @@ function hasStockfishAnalysis(){ return !!(window.stockfish && window.stockfish.
 /* Análise do Stockfish (instância própria, separada da que joga pelo bot).
    Devolve {depth, lines:[{move, cp, depth, pv}]} — `cp` já é do ponto de vista das BRANCAS (mate = ±(99999 - N*10)).
    Linhas cujo lance não seja legal na posição são descartadas. */
-async function stockfishAnalyze(game, ms, multipv){
+async function stockfishAnalyze(game, ms, multipv, purpose){
   const res = await window.stockfish.analyze({
     startFen: timeline[0].fen,
     moves: game.uciList.slice(),
     movetime: ms,
-    multipv: multipv
+    multipv: multipv,
+    purpose: purpose || 'eval'   // 'hint' = instância dedicada à dica (aquecida, não disputa com a avaliação)
   });
   const lines = [];
   for(const l of res.lines){
@@ -4723,7 +4724,7 @@ function showBestMove(){
     let shown = false;
     try {
       for(const [ms, isLast] of [[300,false],[1200,true]]){
-        const r = await stockfishAnalyze(g, ms, 4);
+        const r = await stockfishAnalyze(g, ms, 4, 'hint');
         if(stale()){ idle(); return; }
         if(!r.lines.length) throw new Error('sem linhas');
         const list = r.lines.map(l=>({move:l.move, score:l.cp*sign}));

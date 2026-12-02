@@ -1,14 +1,12 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const { StockfishEngine } = require('./stockfish-engine');
+const { createPool } = require('./stockfish-engine');
 
 // Stockfish roda em processos filhos (o próprio Electron em modo Node) — não trava a janela.
-// Duas instâncias independentes: o build single-thread não aceita "stop" durante a busca, então cada pedido novo
-// descarta a busca em curso da MESMA instância. Separando, a análise (barra de avaliação / dica) nunca derruba o
-// lance do bot, nem o contrário. A de análise usa Hash pequeno para não pesar na memória/CPU.
-const env = { ELECTRON_RUN_AS_NODE: '1' };
-const engine = new StockfishEngine({ env });                   // joga (bot)
-const analysisEngine = new StockfishEngine({ env, hash: 8 });  // analisa (avaliação e melhor jogada)
+// Três instâncias independentes (veja createPool em stockfish-engine.js): o build single-thread não aceita "stop"
+// durante a busca, então cada pedido novo descarta a busca em curso da MESMA instância. Separadas, o bot, a avaliação
+// e a dica nunca derrubam uma à outra. A da dica é aquecida na abertura para o primeiro clique não pagar o processo frio.
+const pool = createPool({ ELECTRON_RUN_AS_NODE: '1' });
 let mainWin = null;
 
 // Cria a janela principal do app.
@@ -38,16 +36,17 @@ function createWindow() {
 // A página pede o lance; só aceitamos pedidos vindos da nossa janela.
 ipcMain.handle('stockfish:best-move', (event, req) => {
   if (!mainWin || event.sender !== mainWin.webContents) throw new Error('remetente não autorizado');
-  return engine.bestMove(req);
+  return pool.bestMove(req);
 });
 
 ipcMain.handle('stockfish:analyze', (event, req) => {
   if (!mainWin || event.sender !== mainWin.webContents) throw new Error('remetente não autorizado');
-  return analysisEngine.analyze(req);
+  return pool.analyze(req);
 });
 
 app.whenReady().then(() => {
   createWindow();
+  pool.warmHint().catch(() => {});   // falhou? sobe sob demanda no primeiro clique (e a dica ainda tem o fallback)
 
   app.on('activate', () => {
     // macOS: reabre a janela ao clicar no ícone do Dock.
@@ -55,7 +54,7 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('will-quit', () => { engine.dispose(); analysisEngine.dispose(); });
+app.on('will-quit', () => pool.dispose());
 
 // Fecha o app ao fechar a última janela (exceto no macOS, que segue o padrão do sistema).
 app.on('window-all-closed', () => {

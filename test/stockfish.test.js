@@ -2,7 +2,7 @@
    Parte 1 (engine UCI falso, test/fake-uci.js): parser, perspectiva, MultiPV e isolamento das instâncias — não precisa do pacote.
    Parte 2 (Stockfish de verdade): precisa de `npm install` (pacote stockfish). Roda o engine num processo filho, sem Electron. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const { StockfishEngine, parseInfoLine, toWhiteScore, sideToMove } = require('../stockfish-engine');
+const { StockfishEngine, createPool, parseInfoLine, toWhiteScore, sideToMove } = require('../stockfish-engine');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
 const code = html.slice(html.indexOf('/*@@ENGINE-START@@*/'), html.indexOf('/*@@ENGINE-END@@*/'));
@@ -73,6 +73,21 @@ function check(name, ok, extra=''){ console.log((ok?'  ok  ':' FAIL ')+name+(ext
   const fresh = await anaE.analyze({startFen:startPos, moves:['e2e4'], movetime:60, multipv:1});
   check('análise nova substitui a antiga sem esperar (e a antiga rejeita com motivo)', Date.now()-t1 < 2000 && longErr && /substituída/.test(longErr.message) && fresh.lines.length===1, (Date.now()-t1)+'ms '+(longErr&&longErr.message));
   botE.dispose(); anaE.dispose();
+
+  // pool: a dica tem instância própria (purpose:'hint'), aquecida com warm(), e não disputa com a avaliação
+  const pool = createPool({}, o => new StockfishEngine({ ...o, enginePath: FAKE }));
+  check('pool: três instâncias distintas (bot, avaliação, dica)', new Set([pool.play, pool.evaluate, pool.hint]).size === 3);
+  check('pool: antes do warm a dica não tem processo; depois do warm tem', pool.hint.child === null && (await pool.warmHint(), pool.hint.child !== null && pool.evaluate.child === null));
+  const evLong = pool.analyze({startFen:startPos, moves:[], movetime:3000, multipv:1});   // avaliação ocupando a instância dela
+  let evErr = null; evLong.catch(e=>{ evErr = e; });
+  await new Promise(r=>setTimeout(r,250));
+  const th = Date.now();
+  const hr = await pool.analyze({startFen:startPos, moves:['e2e4'], movetime:60, multipv:3, purpose:'hint'});
+  check('pool: pedido de dica NÃO derruba a avaliação em andamento e responde rápido', !evErr && hr.lines.length === 3 && Date.now()-th < 1500, (Date.now()-th)+'ms '+(evErr&&evErr.message));
+  const hr2 = await pool.analyze({startFen:startPos, moves:[], movetime:60, multipv:1, purpose:'qualquer-outra-coisa'});
+  check('pool: purpose desconhecido cai na instância de avaliação (e substitui a busca dela)', hr2.lines.length === 1 && evErr && /substituída/.test(evErr.message));
+  pool.dispose();
+  check('pool: dispose encerra todos os processos', !pool.play.child && !pool.evaluate.child && !pool.hint.child);
 
   const hasSF = (()=>{ try { require.resolve('stockfish/package.json'); return true; } catch(e){ return false; } })();
   if(!hasSF){
