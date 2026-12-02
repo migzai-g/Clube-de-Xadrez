@@ -1,7 +1,8 @@
 /* Testes da integração com o Stockfish: node test/stockfish.test.js
-   Precisa de `npm install` (pacote stockfish). Roda o engine num processo filho, sem Electron. */
+   Parte 1 (engine UCI falso, test/fake-uci.js): parser, perspectiva, MultiPV e isolamento das instâncias — não precisa do pacote.
+   Parte 2 (Stockfish de verdade): precisa de `npm install` (pacote stockfish). Roda o engine num processo filho, sem Electron. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const { StockfishEngine } = require('../stockfish-engine');
+const { StockfishEngine, parseInfoLine, toWhiteScore, sideToMove } = require('../stockfish-engine');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
 const code = html.slice(html.indexOf('/*@@ENGINE-START@@*/'), html.indexOf('/*@@ENGINE-END@@*/'));
@@ -13,6 +14,74 @@ let failed = 0;
 function check(name, ok, extra=''){ console.log((ok?'  ok  ':' FAIL ')+name+(extra?'  '+extra:'')); if(!ok) failed++; }
 
 (async () => {
+  /* ===== Parte 1: camada de análise com engine UCI falso ===== */
+  const FAKE = path.join(__dirname, 'fake-uci.js');
+  const startPos = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const blackFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  const mateFen = '8/8/8/8/8/8/8/7K w - - 0 1';
+
+  // parser e conversão (funções puras)
+  let pi = parseInfoLine('info depth 14 seldepth 20 multipv 2 score cp -34 nodes 9 pv e7e5 g1f3 b8c6');
+  check('parseia info com cp, multipv, depth e pv', pi && pi.cp===-34 && pi.multipv===2 && pi.depth===14 && pi.pv.join(' ')==='e7e5 g1f3 b8c6');
+  pi = parseInfoLine('info depth 9 score mate -2 pv a1a2');
+  check('parseia score mate (negativo = quem joga leva mate)', pi && pi.mate===-2 && pi.multipv===1);
+  check('ignora lowerbound/upperbound, linhas sem pv e linhas que não são info',
+    parseInfoLine('info depth 9 score cp 10 lowerbound pv e2e4')===null && parseInfoLine('info depth 9 score cp 10 upperbound pv e2e4')===null &&
+    parseInfoLine('info depth 1 score cp 10')===null && parseInfoLine('bestmove e2e4')===null && parseInfoLine('info string NNUE')===null);
+  check('cp: brancas jogam = igual, pretas jogam = sinal invertido', toWhiteScore({cp:50}, true)===50 && toWhiteScore({cp:50}, false)===-50);
+  check('mate em N preserva a distância e passa de 90000',
+    toWhiteScore({mate:3}, true)===99969 && toWhiteScore({mate:3}, false)===-99969 && toWhiteScore({mate:-2}, true)===-99979 && toWhiteScore({mate:-2}, false)===99979 && toWhiteScore({mate:0}, true)===-99999);
+  check('vez de quem joga: FEN + paridade dos lances', sideToMove(startPos,0)==='w' && sideToMove(startPos,3)==='b' && sideToMove(blackFen,0)==='b' && sideToMove(blackFen,1)==='w');
+
+  // analyze() de ponta a ponta
+  const fa = new StockfishEngine({ enginePath: FAKE, hash: 4 });
+  let an = await fa.analyze({startFen:startPos, moves:[], movetime:60, multipv:3});
+  check('MultiPV 3: três linhas, melhor primeiro, profundidade da última info',
+    an.lines.length===3 && an.depth===3 && an.lines.map(l=>l.uci).join(' ')==='e2e4 d2d4 g1f3' && an.lines.map(l=>l.cp).join(' ')==='50 20 -10', JSON.stringify(an.lines.map(l=>[l.uci,l.cp])));
+  check('pv devolvida e linha lowerbound ignorada', an.lines[0].pv[0]==='e2e4' && an.lines[0].cp===50);
+  an = await fa.analyze({startFen:blackFen, moves:[], movetime:60, multipv:1});
+  check('pretas jogam: +50 de quem joga vira -50 para as brancas', an.lines.length===1 && an.lines[0].cp===-50, ''+an.lines[0].cp);
+  an = await fa.analyze({startFen:startPos, moves:['e2e4'], movetime:60, multipv:1});
+  check('a vez vem de FEN + lances (1 lance depois = pretas)', an.lines[0].cp===-50, ''+an.lines[0].cp);
+  an = await fa.analyze({startFen:mateFen, moves:[], movetime:60, multipv:2});
+  check('mate em 3 para as brancas = +99969; as outras linhas seguem em cp', an.lines[0].cp===99969 && an.lines[1].cp===20, an.lines.map(l=>l.cp).join(' '));
+  an = await fa.analyze({startFen:mateFen.replace(' w ',' b '), moves:[], movetime:60, multipv:1});
+  check('mate em 3 para as pretas = -99969', an.lines[0].cp===-99969, ''+an.lines[0].cp);
+  an = await fa.analyze({startFen:startPos, moves:[], movetime:60, multipv:99});
+  check('multipv é limitado a 5', an.lines.length===5);
+  let rj = 0;
+  for(const bad of [{startFen:'x\nquit', moves:[]}, {startFen:startPos, moves:['e2e4\nquit']}, {startFen:startPos, moves:'e2e4'}, null]){
+    try { await fa.analyze(bad); } catch(e){ rj++; }
+  }
+  check('analyze rejeita entrada inválida / injeção de comando', rj===4);
+  an = await fa.analyze({startFen:startPos, moves:[], movetime:60, multipv:1});
+  check('depois de uma análise com MultiPV alto, o bestMove não herda o MultiPV', (await fa.bestMove({startFen:startPos, moves:[], elo:null, movetime:40})).uci==='e2e4');
+  fa.dispose();
+
+  // isolamento: a instância de análise não derruba a busca do bot (e uma análise nova substitui a anterior da MESMA instância)
+  const botE = new StockfishEngine({ enginePath: FAKE }), anaE = new StockfishEngine({ enginePath: FAKE, hash: 4 });
+  const botP = botE.bestMove({startFen:startPos, moves:[], elo:1500, movetime:700});
+  await new Promise(r=>setTimeout(r,250));          // o bot já está no meio da busca
+  const a1 = anaE.analyze({startFen:startPos, moves:[], movetime:60, multipv:1});
+  const a1r = await a1;
+  const botR = await botP;
+  check('análise em outra instância não derruba o lance do bot', botR.uci==='e2e4' && a1r.lines.length===1);
+  const long = anaE.analyze({startFen:startPos, moves:[], movetime:3000, multipv:1});
+  let longErr = null; long.catch(e=>{ longErr = e; });
+  await new Promise(r=>setTimeout(r,250));
+  const t1 = Date.now();
+  const fresh = await anaE.analyze({startFen:startPos, moves:['e2e4'], movetime:60, multipv:1});
+  check('análise nova substitui a antiga sem esperar (e a antiga rejeita com motivo)', Date.now()-t1 < 2000 && longErr && /substituída/.test(longErr.message) && fresh.lines.length===1, (Date.now()-t1)+'ms '+(longErr&&longErr.message));
+  botE.dispose(); anaE.dispose();
+
+  const hasSF = (()=>{ try { require.resolve('stockfish/package.json'); return true; } catch(e){ return false; } })();
+  if(!hasSF){
+    console.log('  SKIP  Parte 2 (Stockfish real): pacote `stockfish` não instalado — rode `npm install`');
+    console.log(failed ? `\n${failed} falha(s)` : '\ntudo certo (só a parte 1)');
+    process.exit(failed ? 1 : 0);
+  }
+
+  /* ===== Parte 2: Stockfish de verdade ===== */
   const sf = new StockfishEngine();
   const start = new ChessGame().toFEN();
   const ask = (g, moves, elo=null, ms=150) => sf.bestMove({startFen:start, moves, elo, movetime:ms});
@@ -71,6 +140,38 @@ function check(name, ok, extra=''){ console.log((ok?'  ok  ':' FAIL ')+name+(ext
   check('busca nova não espera a longa (<2s) e a antiga rejeita', Date.now()-t0 < 2000 && slowRejected, (Date.now()-t0)+'ms '+quick.uci);
   const after = await ask(new ChessGame(), [], null, 100);
   check('engine segue funcionando depois do descarte', /^[a-h][1-8][a-h][1-8]/.test(after.uci), after.uci);
+
+  // 7) análise de verdade: score cp, mate, perspectiva e MultiPV
+  const sa = new StockfishEngine({ hash: 8 });
+  const askA = (fen, moves, ms=300, mpv=1) => sa.analyze({startFen:fen, moves, movetime:ms, multipv:mpv});
+  let ar = await askA(start, [], 300, 3);
+  check('MultiPV 3 na posição inicial: 3 lances legais distintos', ar.lines.length===3 && new Set(ar.lines.map(l=>l.uci)).size===3 && ar.lines.every(l=>!!findMoveByUci(new ChessGame(), l.uci)), ar.lines.map(l=>l.uci+':'+l.cp).join(' '));
+  check('profundidade real devolvida', ar.depth>=5, 'depth '+ar.depth);
+  check('linhas em ordem (melhor primeiro) e score de abertura perto de zero', ar.lines[0].cp>=ar.lines[1].cp-1 && Math.abs(ar.lines[0].cp)<150, ar.lines.map(l=>l.cp).join(' '));
+  g = gameFromFEN('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4');
+  ar = await askA(g.toFEN(), [], 400);
+  check('mate em 1 das brancas: Qxf7# com score +99989', ar.lines[0].uci==='h5f7' && ar.lines[0].cp===99989, ar.lines[0].uci+' '+ar.lines[0].cp);
+  g = gameFromFEN('rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2');
+  ar = await askA(g.toFEN(), [], 400);
+  check('mate em 1 das pretas: Qh4# com score -99989 (perspectiva das brancas)', ar.lines[0].uci==='d8h4' && ar.lines[0].cp===-99989, ar.lines[0].uci+' '+ar.lines[0].cp);
+  // mesma posição material, lados trocados: vantagem de dama para as brancas = positivo; para as pretas = negativo
+  const qW = (await askA('4k3/8/8/8/8/8/8/3QK3 w - - 0 1', [], 250)).lines[0].cp;
+  const qB = (await askA('3qk3/8/8/8/8/8/8/4K3 b - - 0 1', [], 250)).lines[0].cp;
+  check('dama a mais: + para as brancas, − para as pretas', qW>500 && qB<-500, qW+' / '+qB);
+  // a vez também vem dos lances: depois de e2e4, quem joga são as pretas
+  const afterE4 = await askA(start, ['e2e4'], 250);
+  check('depois de e2e4 a posição é avaliada com as pretas jogando e a pontuação continua em perspectiva das brancas', Math.abs(afterE4.lines[0].cp)<150 && !!findMoveByUci(gameFromFEN('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'), afterE4.lines[0].uci), afterE4.lines[0].uci+' '+afterE4.lines[0].cp);
+
+  // 8) isolamento com Stockfish real: a instância de análise não derruba a do bot
+  const botSF = new StockfishEngine();
+  const botSearch = botSF.bestMove({startFen:start, moves:[], elo:null, movetime:1500});
+  await new Promise(r=>setTimeout(r,500));
+  const mid = await askA(start, ['d2d4'], 200);                 // análise no meio da busca do bot
+  const botRes = await botSearch;                                // o bot tem que terminar normalmente
+  check('análise no meio da busca do bot: o bot responde e a análise também', /^[a-h][1-8][a-h][1-8]/.test(botRes.uci) && mid.lines.length===1, botRes.uci+' / '+mid.lines[0].uci);
+  const botAfter = await botSF.bestMove({startFen:start, moves:[], elo:1320, movetime:100});
+  check('bestMove segue funcionando depois do analyze (MultiPV volta a 1)', /^[a-h][1-8][a-h][1-8]/.test(botAfter.uci), botAfter.uci);
+  botSF.dispose(); sa.dispose();
 
   sf.dispose();
   console.log(failed ? `\n${failed} falha(s)` : '\ntudo certo');

@@ -4374,6 +4374,25 @@ const SF_HINTS = {
   4:'Stockfish sem limite de força. Boa sorte.'
 };
 function hasStockfish(){ return !!(window.stockfish && window.stockfish.bestMove); }
+function hasStockfishAnalysis(){ return !!(window.stockfish && window.stockfish.analyze); }
+
+/* Análise do Stockfish (instância própria, separada da que joga pelo bot).
+   Devolve {depth, lines:[{move, cp, depth, pv}]} — `cp` já é do ponto de vista das BRANCAS (mate = ±(99999 - N*10)).
+   Linhas cujo lance não seja legal na posição são descartadas. */
+async function stockfishAnalyze(game, ms, multipv){
+  const res = await window.stockfish.analyze({
+    startFen: timeline[0].fen,
+    moves: game.uciList.slice(),
+    movetime: ms,
+    multipv: multipv
+  });
+  const lines = [];
+  for(const l of res.lines){
+    const mv = findMoveByUci(game, l.uci);
+    if(mv) lines.push({move:mv, cp:l.cp, depth:l.depth, pv:l.pv});
+  }
+  return {depth:res.depth, lines};
+}
 
 async function stockfishMove(game, level){
   const cfg = SF_LEVELS[level] || SF_LEVELS[2];
@@ -4515,9 +4534,10 @@ function setEvalBar(score, tag){
   $('evalbar-label').textContent = txt;
 }
 
-/* Avaliação automática: mostra na hora a avaliação estática e, em seguida, refina olhando
-   lances à frente (aprofundamento iterativo em fatias curtas, para não travar a tela).
-   A barra e o gráfico vão sendo atualizados a cada profundidade concluída. */
+/* Avaliação automática: mostra na hora a avaliação estática e, em seguida, refina.
+   No Electron o refinamento é do Stockfish (instância de análise): uma passada rápida e uma mais profunda.
+   Sem Stockfish (navegador) ou se ele falhar, refina com o engine antigo (aprofundamento iterativo em fatias curtas).
+   A barra e o gráfico vão sendo atualizados a cada resultado; respostas de posições antigas são descartadas. */
 function updateEvalDisplay(){
   const token = ++evalToken;
   const gtoken = gameToken;
@@ -4530,7 +4550,39 @@ function updateEvalDisplay(){
   setEvalBar(score, '');
   drawEvalChart();
   if(game.gameOver) return;
+  if(hasStockfishAnalysis()) stockfishEval(token, gtoken);
+  else legacyEval(token, gtoken);
+}
 
+function applyEvalScore(cp, tag){
+  setEvalBar(cp, tag);
+  if(viewIdx===null && evalHistory.length) evalHistory[evalHistory.length-1] = Math.max(-1500, Math.min(1500, cp));
+  drawEvalChart();
+}
+
+async function stockfishEval(token, gtoken){
+  const g = game;
+  const stale = ()=> token!==evalToken || gtoken!==gameToken || g!==game || game.gameOver;
+  let got = false;
+  for(const ms of [200, 1200]){          // resultado rápido primeiro, depois refina
+    if(stale() || hintLive()) return;    // com a dica calculando, ela usa a instância (e atualiza a barra ao terminar)
+    try {
+      const r = await stockfishAnalyze(g, ms, 1);
+      if(stale()) return;
+      if(!r.lines.length) throw new Error('sem linhas');
+      got = true;
+      applyEvalScore(r.lines[0].cp, 'prof ' + r.depth);
+      if(Math.abs(r.lines[0].cp) > 90000) return;   // mate achado: não precisa refinar
+    } catch(err){
+      if(stale() || hintLive() || got) return;      // busca substituída por outra mais nova, ou já temos um valor
+      console.warn('Stockfish indisponível para a avaliação; usando o engine antigo.', err);
+      legacyEval(token, gtoken);
+      return;
+    }
+  }
+}
+
+function legacyEval(token, gtoken){
   const sign = game.turn==='w' ? 1 : -1;
   const t0 = Date.now();
   const BUDGET = 1500, MAXD = 8;
@@ -4543,9 +4595,7 @@ function updateEvalDisplay(){
     if(!r || !r.length) return; // estourou o tempo nessa profundidade: fica com a anterior
     order = new Map(r.map(x=>[x.uci, x.score]));
     const cp = r[0].score * sign;
-    setEvalBar(cp, 'prof ' + depth);
-    if(viewIdx===null && evalHistory.length) evalHistory[evalHistory.length-1] = Math.max(-1500, Math.min(1500, cp));
-    drawEvalChart();
+    applyEvalScore(cp, 'prof ' + depth);
     if(Math.abs(cp) > 90000 || depth >= MAXD || Date.now()-t0 > BUDGET) return;
     setTimeout(step, 15);
   };
@@ -4602,6 +4652,10 @@ function fmtScore(whiteCp){
   return whiteCp>0 ? '+'+v : v;
 }
 
+/* Dica do Stockfish em andamento ({g, ply}): enquanto ela vale para a posição atual, a avaliação não usa a instância. */
+let hintFor = null;
+function hintLive(){ return !!hintFor && hintFor.g===game && hintFor.ply===game.history.length; }
+
 function showBestMove(){
   if(game.gameOver || viewIdx!==null) return;
   const btn = $('best-move');
@@ -4610,44 +4664,78 @@ function showBestMove(){
   btn.textContent = 'calculando...';
   box.style.display='none';
   const token = gameToken;
-  setTimeout(()=>{
-    if(token!==gameToken){ btn.disabled=false; btn.textContent='mostrar melhor jogada'; return; }
-    const sign = game.turn==='w' ? 1 : -1;
-    const evalBefore = game.evaluate();
+  const sign = game.turn==='w' ? 1 : -1;
+  const evalBefore = game.evaluate();
+  const san = m => game.toAlgebraic(m, game.board[m.from.row][m.from.col]);
+  const idle = ()=>{ btn.disabled=false; btn.textContent='mostrar melhor jogada'; };
+
+  // Monta o balão: melhor lance + nota, motivo, lance humano, alternativas e quanto foi calculado.
+  // `top`/`alts`: {move, score} com score do ponto de vista de quem joga.
+  const render = (top, alts, humanHtml, depthHtml)=>{
+    bestMoveHint = top.move;
+    const piece = game.board[top.move.from.row][top.move.from.col];
+    const capturedPiece = game.board[top.move.to.row][top.move.to.col] || (top.move.enPassantCapture ? {type:'p'} : null);
+    const sim = fastClone(game);
+    applyMoveToGame(sim, top.move);
+    const replies = sim.allLegalMoves(sim.turn).length;
+    const inChk = sim.isInCheck(sim.turn);
+    const isMate = inChk && replies===0;
+    const isCheck = inChk && replies>0;
+    const reason = generateMoveComment(piece, capturedPiece, top.move, evalBefore, top.score*sign, isCheck, isMate, game.history.length+1);
+    const altHtml = alts.length
+      ? `<div class="hint-cands alt">Também boas: ` + alts.map(x=>`<b>${esc(localSan(san(x.move)))}</b> (${fmtScore(x.score*sign)})`).join(', ') + `</div>`
+      : '';
+    box.style.display='block';
+    box.innerHTML = `Melhor jogada p/ <b>${game.turn==='w'?'brancas':'pretas'}</b>: <b>${esc(localSan(san(top.move)))}</b> (${fmtScore(top.score*sign)})<br><span style="opacity:.85">${reason}</span>${humanHtml}${altHtml}<br><span style="opacity:.55;font-size:10.5px;">${depthHtml}</span>`;
+  };
+  const humanLine = hm => hm.isBest
+    ? `<div class="hint-cands human">Lance humano: <b>o mesmo</b> — também é o mais provável.</div>`
+    : `<div class="hint-cands human">Lance humano: <b>${esc(localSan(san(hm.move)))}</b> (${fmtScore(hm.score*sign)}) — o mais provável (~${Math.round(hm.prob*100)}% a ${HUMAN_PROFILE[difficulty]?.elo||''} de Elo).</div>`;
+
+  // Caminho antigo (navegador, ou Stockfish indisponível): busca do engine antigo.
+  const legacy = ()=> setTimeout(()=>{
+    if(token!==gameToken){ idle(); return; }
     const res = searchRoot(game, 7, 3000, 120);
     if(res.list && res.list.length){
       const top = res.list[0];
-      bestMoveHint = top.move;
-      const san = m => game.toAlgebraic(m, game.board[m.from.row][m.from.col]);
-      const piece = game.board[top.move.from.row][top.move.from.col];
-      const capturedPiece = game.board[top.move.to.row][top.move.to.col] || (top.move.enPassantCapture ? {type:'p'} : null);
-      const sim = fastClone(game);
-      applyMoveToGame(sim, top.move);
-      const replies = sim.allLegalMoves(sim.turn).length;
-      const inChk = sim.isInCheck(sim.turn);
-      const isMate = inChk && replies===0;
-      const isCheck = inChk && replies>0;
-      const reason = generateMoveComment(piece, capturedPiece, top.move, evalBefore, top.score*sign, isCheck, isMate, game.history.length+1);
-
       const prof = HUMAN_PROFILE[difficulty] || HUMAN_PROFILE[2];
       const hres = searchRoot(game, prof.depth, prof.timeMs, prof.margin);   // mesma busca do bot humano
       const hm = likelyHumanMove(game, difficulty, hres.list && hres.list.length ? hres.list : res.list);
       hm.isBest = hm.move===(hres.list&&hres.list[0]?hres.list[0].move:res.list[0].move) && (hm.move.from.row===top.move.from.row && hm.move.from.col===top.move.from.col && hm.move.to.row===top.move.to.row && hm.move.to.col===top.move.to.col);
       if(!hm.isBest) top.move.humanAlt = hm.move;
-      const humanHtml = hm.isBest
-        ? `<div class="hint-cands human">Lance humano: <b>o mesmo</b> — também é o mais provável.</div>`
-        : `<div class="hint-cands human">Lance humano: <b>${esc(localSan(san(hm.move)))}</b> (${fmtScore(hm.score*sign)}) — o mais provável (~${Math.round(hm.prob*100)}% a ${HUMAN_PROFILE[difficulty]?.elo||''} de Elo).</div>`;
       const alts = res.list.slice(1,3).filter(x=>x.score >= top.score-100);
-      const altHtml = alts.length
-        ? `<div class="hint-cands alt">Também boas: ` + alts.map(x=>`<b>${esc(localSan(san(x.move)))}</b> (${fmtScore(x.score*sign)})`).join(', ') + `</div>`
-        : '';
-      box.style.display='block';
-      box.innerHTML = `Melhor jogada p/ <b>${game.turn==='w'?'brancas':'pretas'}</b>: <b>${esc(localSan(san(top.move)))}</b> (${fmtScore(top.score*sign)})<br><span style="opacity:.85">${reason}</span>${humanHtml}${altHtml}<br><span style="opacity:.55;font-size:10.5px;">Calculado ${res.depth} lances à frente (com capturas seguintes também analisadas).</span>`;
+      render(top, alts, humanLine(hm), `Calculado ${res.depth} lances à frente (com capturas seguintes também analisadas).`);
     }
-    btn.disabled = false;
-    btn.textContent = 'mostrar melhor jogada';
+    idle();
     renderBoard();
   }, 30);
+
+  if(!hasStockfishAnalysis()) return legacy();
+
+  // Stockfish: força total, 4 linhas (MultiPV) — a 1ª é o melhor lance, a 2ª e 3ª as "também boas",
+  // e as 4 alimentam o "lance humano" (mesmos pesos do bot humano, mas sobre as notas do Stockfish).
+  const g = game, ply = g.history.length;
+  const mine = {g, ply};
+  hintFor = mine;
+  stockfishAnalyze(g, 1200, 4).then(r=>{
+    if(hintFor===mine) hintFor = null;
+    if(token!==gameToken || g!==game || ply!==g.history.length){ idle(); return; }   // a posição mudou enquanto calculava
+    const list = r.lines.map(l=>({move:l.move, score:l.cp*sign}));
+    if(!list.length) throw new Error('sem linhas');
+    const top = list[0];
+    const hm = likelyHumanMove(game, difficulty, list);
+    if(!hm.isBest) top.move.humanAlt = hm.move;
+    const alts = list.slice(1,3).filter(x=>x.score >= top.score-100);
+    render(top, alts, humanLine(hm), `Calculado ${r.depth} lances à frente pelo Stockfish.`);
+    applyEvalScore(r.lines[0].cp, 'prof ' + r.depth);   // a dica também refina a barra de avaliação
+    idle();
+    renderBoard();
+  }).catch(err=>{
+    if(hintFor===mine) hintFor = null;
+    if(token!==gameToken || g!==game || ply!==g.history.length){ idle(); return; }
+    console.warn('Stockfish indisponível para a dica; usando o engine antigo.', err);
+    legacy();
+  });
 }
 
 /* ============== PAINEL DE ABERTURA ============== */

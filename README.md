@@ -85,7 +85,15 @@ sudo dnf install fuse-libs     # Fedora
   o mínimo do Stockfish é 1320) e **força máxima** no *mestre*. O livro de aberturas continua valendo antes da busca.
   Estilo **Humano** = responde com uma pausa de reflexão; **Máquina** = responde na hora.
   Fora do Electron (abrindo `app/index.html` no navegador) ou se o Stockfish falhar, o bot cai no engine antigo
-  descrito abaixo, que também segue sendo o motor da análise de partidas e da dica de melhor jogada.
+  descrito abaixo, que também segue sendo o motor da análise de partidas (que não usa o Stockfish).
+- **Barra/gráfico de avaliação e botão "mostrar melhor jogada" com Stockfish** (nos dois modos, vs bot e sozinho):
+  a barra mostra primeiro a avaliação estática, depois uma passada rápida (~0,2 s) e uma mais profunda (~1,2 s) do Stockfish;
+  a dica roda 1,2 s em força total com 4 linhas (MultiPV) e mostra o melhor lance com nota, o motivo, o **lance humano**
+  (o mais provável para um jogador do nível escolhido, calculado sobre as notas do Stockfish), as alternativas
+  "também boas" e a profundidade real. A pontuação é sempre do ponto de vista das brancas; mate vira ±(99999 − N×10).
+  São **dois processos do Stockfish**: um joga pelo bot e outro (Hash de 8 MB) só analisa — o build single-thread não aceita
+  `stop` durante a busca, então uma análise nova descarta a anterior da *mesma* instância, e separá-las evita que a avaliação
+  derrube o lance do bot (ou o contrário). Sem Stockfish ou em caso de erro, barra e dica usam o engine antigo.
 - Engine antigo (fallback), com dois estilos:
   - **Humano** (padrão): joga como uma pessoa — varia os lances, prefere capturas/desenvolvimento/roque,
     às vezes escolhe o 2º ou 3º melhor lance, tem deslizes plausíveis nos níveis baixos, esquece a teoria
@@ -102,7 +110,7 @@ sudo dnf install fuse-libs     # Fedora
 - **Histórico de lances com abertura**: sob a linha em que uma abertura é reconhecida aparece `ECO nome`
   (ex.: `C40 Gambito Elefante`); a consulta é a mesma do painel (por posição, então transposições contam).
 - Revisão da partida: clique nos lances do histórico ou use ← → Home End; `F` gira o tabuleiro.
-- Dica de melhor jogada com avaliação e até 2 alternativas.
+- Dica de melhor jogada com avaliação, lance humano e até 2 alternativas (Stockfish no Electron; engine antigo como fallback).
 - Regras completas: roque, en passant, promoção, mate, afogamento, **repetição tripla,
   regra dos 50 lances e material insuficiente**.
 - Desfazer, desistir, copiar/baixar **PGN** (com ECO e abertura) e copiar **FEN**.
@@ -225,8 +233,13 @@ uma análise em andamento; abrir outra partida cancela a anterior (uma análise 
 npm test
 ```
 
-`npm run test:stockfish` (precisa de `npm install`) testa a integração com o Stockfish: lances legais, mate em 1,
-promoção, partida contra o bot antigo, limite de Elo, validação de entrada e descarte de busca.
+`npm run test:stockfish` testa a integração com o Stockfish. A parte 1 usa um engine UCI de mentira (`test/fake-uci.js`) e
+não precisa de `npm install`: parser de `score cp`/`score mate`, conversão para a perspectiva das brancas, MultiPV, limites,
+validação de entrada e isolamento entre a instância do bot e a de análise. A parte 2 (precisa de `npm install`) usa o
+Stockfish de verdade: lances legais, mate em 1 (cp e mate, brancas e pretas), promoção, partida contra o bot antigo, limite
+de Elo, MultiPV e análise no meio da busca do bot.
+`python3 test/stockfish-ui.test.py` (Playwright) testa a barra e a dica na interface com um `window.stockfish` simulado,
+incluindo o fallback para o engine antigo.
 
 Valida o gerador de lances (perft em 5 posições clássicas), todas as linhas do livro de aberturas,
 regras de empate, notação SAN e o bot (mate em 1, uso do livro), o histórico e a análise de partidas
@@ -240,15 +253,17 @@ O teste de interface do histórico e da revisão (lista, filtros, navegação, g
 
 ```
 Clube-de-Xadrez/
-├── main.js            → processo principal do Electron (abre a janela, ponte IPC do Stockfish)
-├── preload.js         → expõe só window.stockfish.bestMove() para a página
-├── stockfish-engine.js → gerencia o Stockfish (processo filho, protocolo UCI)
+├── main.js            → processo principal do Electron (abre a janela, ponte IPC; duas instâncias do Stockfish: bot e análise)
+├── preload.js         → expõe só window.stockfish.bestMove() e analyze() para a página
+├── stockfish-engine.js → gerencia o Stockfish (processo filho, UCI): bestMove() e analyze() (score cp/mate, MultiPV)
 ├── package.json       → config do app e do electron-builder
 ├── app/
 │   └── index.html     → o jogo inteiro (HTML + CSS + JS em um arquivo só)
 └── test/
     ├── engine.test.js → testes do engine (npm test)
     ├── stockfish.test.js → integração com o Stockfish (npm run test:stockfish)
+    ├── fake-uci.js    → engine UCI de mentira usado pela parte 1 do teste acima
+    ├── stockfish-ui.test.py → barra e dica na interface, com Stockfish simulado (Playwright)
     ├── analysis.test.js → testes da análise de partidas (npm test)
     ├── analysis-ui.test.py → análise na interface, com Worker (Playwright)
     ├── games-ui.test.py → histórico e revisão na interface (python3 test/games-ui.test.py)
