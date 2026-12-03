@@ -8,7 +8,7 @@ e histórico com revisão. Roda no **Windows**, **Linux** e **macOS**.
 
 - [Começo rápido](#começo-rápido)
 - [Instalar no Windows e Linux](#instalar-no-windows-e-linux)
-- [O que tem](#o-que-tem) — jogar · aberturas · visual e temas
+- [O que tem](#o-que-tem) — jogar · aberturas · visual e temas · treino dos erros
 - [Análise de partidas](#análise-de-partidas)
 - [Histórico e revisão de partidas](#histórico-e-revisão-de-partidas)
 - [Testes](#testes)
@@ -291,6 +291,38 @@ Decisões:
 - Lógica pura (formato do texto, relógio, orçamento do bot, bandeira × material) em `/*@@CLOCK-START@@*/`, testada em `test/clock.test.js`
   com `now()` injetado.
 
+### Treino dos meus erros (aba "erros")
+
+Os erros que **você** cometeu viram exercícios "ache o melhor lance", revisados com repetição espaçada. Aba nova ao lado de
+*jogar / aberturas / partidas* (não confundir com o modo treino da aba *aberturas*).
+
+**Como entram**: na revisão de uma partida já analisada, o botão **guardar erros no treino (N)** guarda os seus lances com
+`cls` erro/capivarada ou `missed` (vantagem/mate perdidos); em cada lance há também **adicionar ao treino**. É idempotente: o id é
+`idDaPartida:nºDoMeioLance`, e a mesma posição+cor (FEN sem os contadores de lances) não entra duas vezes, nem ao clicar de novo nem ao
+reanalisar (o progresso do exercício é mantido). Partida vs bot: só o lado do usuário (`playerColor`; em registro antigo deduz pelo nome);
+partida "sozinho": os dois lados, com a cor marcada. Sem análise (ou análise de outra versão da partida) não entra nada.
+
+**Decisões**:
+- **"Já perdido"**: ignora o lance se, com o *melhor* lance, quem jogou já estava em ≤ **−500 cp** (`MISTAKE_LOST_CP`, ajustável) ou
+  levando mate. Lance de **livro** marcado como erro também é ignorado (a busca rasa discorda da teoria). "Adicionar ao treino" à mão
+  ignora o limiar (foi escolha explícita) e vale para qualquer lance cujo melhor lance seja diferente do jogado, inclusive do adversário.
+- **Leitner** (`leitnerApply`, puro): caixas 0–4 com intervalos **[0, 1, 3, 7, 21] dias**; o vencimento é o *início do dia local*.
+  Acertou sem dica → sobe uma caixa. **Errou ou viu a solução → caixa 0**. **Acertou usando dica → desce uma caixa** (mín. 0).
+  Acertar na caixa 4 = **dominado** (sai da fila). **Pular não muda nada.** O primeiro resultado de cada exercício na sessão vale; quem
+  errou volta na próxima sessão (vence "hoje"), não na mesma. Fila do dia: vencidos, mais antigos primeiro e depois maior perda.
+- **Julgamento**: acerto exato = `bestUci`, sem busca. Lance diferente com Stockfish: busca curta (600 ms, MultiPV 5) com
+  `window.stockfish.analyze` e `purpose:'hint'` (nenhum método novo no preload/IPC); se o lance não está entre as linhas, uma 2ª busca na
+  posição depois dele. Vale "também serve" se ficar a ≤ **5 pp** de chance de vitória do melhor (`MISTAKE_OK_PP`); em exercício de **mate
+  perdido** só vale lance que mantém o mate; dar mate sempre vale. Sem Stockfish: só o lance exato. Promoção pergunta a peça.
+- **Tabuleiro próprio** (`tr.g`, um `ChessGame` do FEN do exercício; o `game` global nunca é lido nem alterado), lado a jogar embaixo,
+  lance por clique-clique. Botões: dica (destaca a casa de origem), ver solução, pular, próximo/concluir, encerrar.
+- **Armazenamento**: `localStorage['clubeXadrez.mistakes']` = `{v:1, items}`; limite de **300** exercícios; cheio, poda os **dominados
+  mais antigos** e, se não houver dominados, recusa os novos (avisa; nunca apaga o que ainda está em treino). Itens inválidos são
+  descartados, falha de gravação não lança (aviso na revisão) e versão mais nova que a conhecida não é sobrescrita. Cada exercício é uma
+  cópia independente: apagar a partida do histórico não apaga os exercícios ("ver na partida" some).
+- Lógica pura em `/*@@TRAINING-START@@*/` (testada em `test/training.test.js`); a interface fica depois do trecho GAMES-UI.
+- Em telas estreitas (≤ 640 px) a barra de abas quebra linha (com a 4ª aba ela estourava a largura; já estourava 43 px antes).
+
 ## Histórico e revisão de partidas
 
 Só interface: lê `GameHistory` (partidas salvas) e `GameAnalysis` (relatório por lance) e desenha. Nenhuma nota, classe ou
@@ -351,6 +383,7 @@ verdade) e um `window.stockfish` simulado: seletor e persistência, início, des
 invertido, décimos e "pouco tempo", queda de bandeira (derrota e empate), lance tardio, registro e PGN, mate/desistência, personalizado, bot (orçamento, relógio dele
 correndo, queda com engine travado) e os 5 temas. **Atenção**: com o tempo falso o engine antigo (que mede tempo com `Date.now()`) nunca estouraria o limite,
 por isso esse teste sempre usa o Stockfish simulado.
+`node test/training.test.js` (no `npm test`) cobre a parte pura do treino: coleta (lados, "já perdido", dedupe, livro, sem análise, registro antigo), Leitner, fila e contagens, lance alternativo (5 pp, mate) e o armazenamento (idempotência, JSON corrompido, versão, quota, limite e poda). `python3 test/training-ui.test.py` (Playwright, `window.stockfish` simulado e `Date.now` deslocável para passar os dias) cobre a aba na interface: guardar/adicionar na revisão, sessão, dica, erro, acerto, alternativo, mate, promoção, dominado, pular, "ver na partida", apagar partida, persistência, vencimentos, sem Stockfish, armazenamento quebrado, os 5 temas (contraste) e larguras 1280/820/420.
 
 [↑ índice](#topo)
 
@@ -370,6 +403,8 @@ Clube-de-Xadrez/
     ├── elo-ui.test.py → slider de Elo na interface, com Stockfish simulado (Playwright)
     ├── clock.test.js  → relógio: início, incremento, bandeira, material insuficiente, orçamento do bot (npm test)
     ├── clock-ui.test.py → relógio na interface com page.clock (tempo falso) e Stockfish simulado (Playwright)
+    ├── training.test.js → treino dos erros: coleta, Leitner, julgamento, armazenamento (npm test)
+    ├── training-ui.test.py → aba erros na interface, com Stockfish simulado (Playwright)
     ├── stockfish.test.js → integração com o Stockfish (npm run test:stockfish)
     ├── review.test.js → análise de partidas com Stockfish de verdade (npm run test:stockfish)
     ├── review-ui.test.py → análise com Stockfish simulado na interface (Playwright)

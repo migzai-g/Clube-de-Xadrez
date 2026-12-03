@@ -1142,6 +1142,58 @@
   ::-webkit-scrollbar{width:9px;height:9px;} ::-webkit-scrollbar-thumb{background:var(--panel-line);border-radius:2px;}
   ::-webkit-scrollbar-thumb:hover{background:var(--accent);} ::-webkit-scrollbar-track{background:transparent;}
   .sq.lastmove{background-image:linear-gradient(0deg,rgba(var(--accent-rgb),.24),rgba(var(--accent-rgb),.24));}
+
+  /* ---- aba "erros" (treino dos meus erros): só variáveis dos temas ---- */
+  .tr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px;}
+  .tr-stat{border:1px solid var(--panel-line);background:var(--panel);border-radius:2px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;}
+  .tr-stat b{font-size:20px;font-weight:500;color:var(--ink);line-height:1.2;}
+  .tr-stat span{font-size:11px;color:var(--ink-dim);}
+  .tr-stat.hot{border-color:var(--accent);}
+  .tr-stat.hot b{color:var(--accent-hi);}
+  .tr-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px;}
+  .tr-bar .btn-main{margin:0;width:auto;padding:9px 20px;}
+  .tr-bar .btn-main:disabled{opacity:.45;cursor:default;}
+  .tr-note{font-size:12px;color:var(--ink-dim);line-height:1.5;}
+  .tr-empty{border:1px dashed var(--panel-line);border-radius:2px;padding:24px 18px;color:var(--ink-dim);font-size:13px;line-height:1.7;}
+  .tr-empty b{color:var(--accent-hi);font-weight:500;}
+  .tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;align-items:center;padding:8px 10px;margin-bottom:6px;border:1px solid var(--panel-line);border-left:2px solid var(--panel-line);background:var(--panel);border-radius:2px;font-size:12.5px;color:var(--ink);}
+  .tr-row.due{border-left-color:var(--accent);}
+  .tr-row.mastered{opacity:.6;}
+  .tr-row.cur{border-color:var(--accent);}
+  .tr-row .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .tr-row .t b{color:var(--accent-hi);font-weight:500;}
+  .tr-row .t .loss{color:var(--ink-dim);}
+  .tr-row .sub{grid-column:1;font-size:11px;color:var(--ink-dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .tr-row .acts{grid-column:2;grid-row:1 / span 2;display:flex;gap:5px;}
+  .tr-row .acts .btn{padding:4px 10px;font-size:11.5px;flex:none;width:auto;min-width:max-content;white-space:nowrap;}
+  .tr-more{font-size:11.5px;color:var(--ink-dim);margin:4px 0 0;}
+  #tr-board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;aspect-ratio:1/1;border:1px solid var(--board-border,#2a3b30);}
+  #tr-board[hidden],#tr-act[hidden],#tr-promo[hidden],#tr-main[hidden],#rv-savetr[hidden]{display:none;}
+  #tr-board .sq.nohover{cursor:default;}
+  .tr-head{font-size:12px;color:var(--ink-dim);margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .tr-head b{color:var(--ink);font-weight:500;}
+  .tr-head .btn{margin-left:auto;padding:3px 9px;font-size:11.5px;}
+  .tr-fb{font-size:12.5px;line-height:1.65;color:var(--ink-dim);margin:10px 0 0;min-height:2.6em;}
+  .tr-fb b{color:var(--accent-hi);font-weight:500;}
+  .tr-fb .ok{color:var(--accent-hi);}
+  .tr-fb .bad{color:#d9606e;}
+  [data-theme="papel"] .tr-fb .bad{color:#b3261e;}
+  .tr-fb .pv{color:var(--ink);}
+  .tr-fb .sched{display:block;margin-top:4px;font-size:11.5px;}
+  .tr-fb .btn{margin-top:8px;padding:5px 10px;font-size:11.5px;}
+  .tr-promo{display:flex;gap:6px;margin:8px 0 0;}
+  .tr-promo .btn{flex:1;padding:6px 0;font-size:20px;line-height:1;}
+  .tr-act{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 0;}
+  .tr-act .btn{padding:7px 0;}
+  .tr-act .btn:disabled,.tr-act .btn-main:disabled{opacity:.4;cursor:default;}
+  .tr-act .btn-main{grid-column:1/-1;margin:0;}
+  .rv-cm-act{margin-top:10px;}
+  .rv-cm-act .btn{padding:5px 10px;font-size:12px;}
+  .rv-trnote{font-size:11.5px;color:var(--ink-dim);align-self:center;}
+  #rv-savetr:disabled,#rv-addtr:disabled{opacity:.55;cursor:default;}
+  @media (max-width:980px){ .tr-stats{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  /* telas estreitas: com a 4ª aba a barra de abas (e o seletor de tema) quebra linha em vez de estourar a largura */
+  @media (max-width:640px){ .tabs{flex-wrap:wrap;row-gap:6px;} .theme-pick{margin-left:0;} }
 </style>
 </head>
 <body>
@@ -1168,6 +1220,7 @@
       <button class="tab-btn active" data-tab="jogar">jogar</button>
       <button class="tab-btn" data-tab="aberturas">aberturas</button>
       <button class="tab-btn" data-tab="partidas">partidas</button>
+      <button class="tab-btn" data-tab="erros">erros</button>
       <div class="theme-pick" id="theme-pick" title="tema"><span>tema</span></div>
     </div>
   </header>
@@ -1425,6 +1478,8 @@
           <div class="rv-sub" id="rv-sub"></div>
         </div>
         <div class="rv-actions">
+          <span class="rv-trnote" id="rv-trnote"></span>
+          <button class="btn" id="rv-savetr" type="button" hidden title="guarda os seus erros (erro/capivarada ou vantagem/mate perdidos) como exercícios na aba erros">guardar erros no treino</button>
           <button class="btn" id="rv-reanalyze">analisar</button>
         </div>
       </div>
@@ -1456,6 +1511,37 @@
       </div>
     </div>
 
+  </div>
+
+  <!-- ===================== ABA: ERROS (treino dos meus erros, repetição espaçada) ===================== -->
+  <div class="tab-panel" id="tab-erros">
+    <div class="ox-intro">
+      <h2>treino dos meus erros</h2>
+      <p id="tr-intro-text">os erros das suas partidas analisadas viram exercícios “ache o melhor lance”, revisados com repetição espaçada (caixas de 0 a 4: revisão em 0, 1, 3, 7 e 21 dias). guarde os erros pela revisão, na aba partidas.</p>
+    </div>
+    <div class="tr-empty" id="tr-empty" hidden>nenhum erro guardado ainda — analise uma partida na aba <b>partidas</b> e use “guardar erros no treino” na revisão.</div>
+    <div class="ox" id="tr-main">
+      <div class="ox-main">
+        <div class="tr-stats" id="tr-stats"></div>
+        <div class="tr-bar">
+          <button class="btn-main" id="tr-start" type="button">treinar agora</button>
+          <span class="tr-note" id="tr-startnote"></span>
+        </div>
+        <div id="tr-list"></div>
+      </div>
+      <div class="ox-side panel" id="tr-side">
+        <div class="tr-head" id="tr-head"></div>
+        <div id="tr-board" hidden></div>
+        <div class="tr-promo" id="tr-promo" hidden></div>
+        <div class="tr-fb" id="tr-fb"></div>
+        <div class="tr-act" id="tr-act" hidden>
+          <button class="btn" id="tr-hint" type="button" title="destaca a casa de origem do melhor lance">dica</button>
+          <button class="btn" id="tr-solution" type="button">ver solução</button>
+          <button class="btn" id="tr-skip" type="button">pular</button>
+          <button class="btn-main" id="tr-next" type="button">próximo</button>
+        </div>
+      </div>
+    </div>
   </div>
 
 </div>
@@ -4272,6 +4358,191 @@ function flagOutcome(board, flagged){
 }
 /*@@CLOCK-END@@*/
 
+/*@@TRAINING-START@@*/
+/* ============== TREINO DOS MEUS ERROS (lógica pura) ==============
+   Sem window/DOM (os testes em Node carregam este trecho junto com o ENGINE). Usa winPct, MATE_SCORE e gameFromFEN do ENGINE.
+   - collectMistakes(rec, rep, {now}) -> exercícios novos a partir de uma partida salva + relatório da análise
+   - exerciseFromPly(rec, rep, ply, {now}) -> UM exercício a partir de um lance (botão "adicionar ao treino")
+   - leitnerApply(ex, resultado, now) -> exercício atualizado (sem mutar o original)
+   - mistakeQueue / mistakeCounts -> fila do dia e contagens
+   - judgeAlternative(ex, bestCp, userCp) -> aceita lance diferente do melhor se estiver a ≤ 5 pp
+   - MistakeStore -> localStorage (chave e versão próprias; nunca lança) */
+const MISTAKE_KEY = 'clubeXadrez.mistakes';
+const MISTAKE_VERSION = 1;
+const MISTAKE_MAX = 300;          // limite de exercícios guardados (poda os dominados mais antigos; cheio = não aceita novos)
+const MISTAKE_LOST_CP = -500;     // "já estava perdido": melhor lance ainda deixa quem jogou com ≤ -500 cp (ou levando mate)
+const MISTAKE_OK_PP = 5;          // lance diferente do melhor vale se perder ≤ 5 pp de chance de vitória
+const LEITNER_DAYS = [0, 1, 3, 7, 21];     // intervalo (dias) de cada caixa 0–4
+const LEITNER_TOP = LEITNER_DAYS.length - 1;
+
+/* início do dia local (+ n dias, seguro com horário de verão): a revisão vence "no dia", não à hora exata */
+function trDay(ms, plusDays){ const d = new Date(ms); d.setHours(0, 0, 0, 0); if(plusDays) d.setDate(d.getDate() + plusDays); return d.getTime(); }
+/* chave de duplicata: posição (peças, vez, roques, en passant — sem os contadores de lances) + cor de quem joga */
+function trKey(fen, color){ return String(fen).trim().split(/\s+/).slice(0, 4).join(' ') + '|' + color; }
+function trPlyInfo(startFen, i){            // i = índice (0-based) do meio-lance: cor e número do lance
+  const st = String(startFen).split(/\s+/), off = st[1]==='b' ? 1 : 0, start = parseInt(st[5], 10) || 1;
+  return {color: (i + off) % 2 === 0 ? 'w' : 'b', num: start + Math.floor((i + off) / 2)};
+}
+/* FEN antes de cada lance: as salvas no registro, ou refeitas a partir do FEN inicial */
+function trFens(rec){
+  if(Array.isArray(rec.positions) && rec.positions.length === rec.moves.length + 1) return rec.positions;
+  const g = gameFromFEN(rec.startFen), out = [g.toFEN()];
+  for(const m of rec.moves){ g.makeMove(findMoveByUci(g, m.uci)); out.push(g.toFEN()); }
+  return out;
+}
+/* de quem são os lances que viram exercício: vs bot = o usuário; "sozinho" = os dois lados */
+function trUserColors(rec){
+  if(rec.mode === 'self') return ['w', 'b'];
+  return [rec.playerColor || (rec.black === 'Jogador' ? 'b' : 'w')];
+}
+/* o relatório pertence a esta partida (e não é de uma versão antiga dela)? */
+function trReportMatches(rec, rep){
+  return !!(rec && rep && Array.isArray(rec.moves) && Array.isArray(rep.plies) && rep.plies.length === rec.moves.length
+    && rep.movesKey === rec.moves.map(m => m.uci).join(' '));
+}
+/* a posição já estava perdida para quem jogou, mesmo com o melhor lance? (notas em perspectiva das brancas) */
+function trAlreadyLost(p, lostCp){
+  const s = p.color === 'w' ? 1 : -1;
+  if(p.mateBefore != null && s * p.mateBefore < 0) return true;
+  return typeof p.evalBefore === 'number' && s * p.evalBefore <= (lostCp == null ? MISTAKE_LOST_CP : lostCp);
+}
+function trBuild(rec, rep, i, fens, now){
+  const p = rep.plies[i];
+  if(!p || !p.bestUci || p.bestUci === p.uci || !fens[i]) return null;
+  const info = trPlyInfo(rec.startFen, i);
+  return {
+    id: rec.id + ':' + (i + 1), key: trKey(fens[i], p.color),
+    fen: fens[i], color: p.color,
+    bestUci: p.bestUci, bestSan: p.bestSan || '', pv: Array.isArray(p.pv) ? p.pv.slice(0, 8) : [],
+    playedUci: p.uci, playedSan: p.san || rec.moves[i].san, loss: p.loss || 0, cls: p.cls, missed: p.missed || null,
+    gameId: rec.id, ply: i + 1, moveNo: info.num, white: rec.white, black: rec.black, gameDate: rec.date || null,
+    createdAt: now, box: 0, due: trDay(now), attempts: 0, hits: 0, last: null, lastAt: null, mastered: false, masteredAt: null
+  };
+}
+function collectMistakes(rec, rep, opts){
+  opts = opts || {};
+  if(!trReportMatches(rec, rep)) return [];            // sem análise (ou análise de outra versão da partida)
+  const now = opts.now == null ? Date.now() : opts.now, mine = trUserColors(rec), seen = new Set(), out = [];
+  let fens; try{ fens = trFens(rec); }catch(e){ return []; }
+  for(let i = 0; i < rec.moves.length; i++){
+    const p = rep.plies[i];
+    if(!p || mine.indexOf(p.color) < 0) continue;
+    if(!(p.cls === 'erro' || p.cls === 'capivarada' || p.missed)) continue;
+    if(p.special === 'livro') continue;                // lance de livro: a busca rasa discorda da teoria, não é erro de verdade
+    if(trAlreadyLost(p, opts.lostCp)) continue;
+    const ex = trBuild(rec, rep, i, fens, now);
+    if(!ex || seen.has(ex.key)) continue;
+    seen.add(ex.key); out.push(ex);
+  }
+  return out;
+}
+/* "adicionar ao treino" num lance qualquer da revisão: vale para qualquer lance com melhor lance diferente do jogado
+   (ignora o limiar de "já perdido": foi escolha explícita do usuário). ply = 1-based. */
+function exerciseFromPly(rec, rep, ply, opts){
+  if(!trReportMatches(rec, rep) || !(ply >= 1 && ply <= rec.moves.length)) return null;
+  let fens; try{ fens = trFens(rec); }catch(e){ return null; }
+  return trBuild(rec, rep, ply - 1, fens, opts && opts.now != null ? opts.now : Date.now());
+}
+
+/* Leitner: acertou sem dica sobe uma caixa; dica (acertou, mas com ajuda) desce uma; errou ou viu a solução volta à caixa 0.
+   Acertar na última caixa = dominado. Pular não passa por aqui (não muda nada). */
+function leitnerApply(ex, outcome, now){
+  const e = Object.assign({}, ex), box = Math.max(0, Math.min(LEITNER_TOP, ex.box | 0));
+  if(outcome === 'acertou'){
+    e.hits = (ex.hits || 0) + 1;
+    if(box >= LEITNER_TOP){ e.box = LEITNER_TOP; e.mastered = true; e.masteredAt = now; }
+    else { e.box = box + 1; e.mastered = false; e.masteredAt = null; }
+  } else if(outcome === 'dica'){ e.box = Math.max(0, box - 1); e.mastered = false; e.masteredAt = null; }
+  else if(outcome === 'errou' || outcome === 'solucao'){ e.box = 0; e.mastered = false; e.masteredAt = null; }
+  else return e;
+  e.attempts = (ex.attempts || 0) + 1; e.last = outcome; e.lastAt = now;
+  e.due = trDay(now, LEITNER_DAYS[e.box]);
+  return e;
+}
+/* fila: não dominados que já venceram, mais antigos primeiro, depois maior perda; `all` = todos os não dominados */
+function mistakeQueue(items, now, all){
+  return items.filter(x => !x.mastered && (all || x.due <= now))
+    .sort((a, b) => (a.due - b.due) || ((b.loss || 0) - (a.loss || 0)) || (a.id < b.id ? -1 : 1));
+}
+function mistakeCounts(items, now){
+  const c = {novos: 0, aprendendo: 0, dominados: 0, hoje: 0, total: items.length};
+  for(const x of items){
+    if(x.mastered) c.dominados++;
+    else { if(x.attempts > 0) c.aprendendo++; else c.novos++; if(x.due <= now) c.hoje++; }
+  }
+  return c;
+}
+function mistakeNextDue(items){        // próxima data (ms) em que algo vence, entre os não dominados
+  let t = null;
+  for(const x of items) if(!x.mastered && (t === null || x.due < t)) t = x.due;
+  return t;
+}
+/* O lance do usuário (diferente do melhor) também vale? Notas em perspectiva das brancas; mover = quem joga o exercício. */
+function judgeAlternative(ex, bestCp, userCp, tolPp){
+  if(!Number.isFinite(bestCp) || !Number.isFinite(userCp)) return {ok: false, diff: null, reason: 'sem avaliação'};
+  const s = ex.color === 'w' ? 1 : -1, b = s * bestCp, u = s * userCp;
+  const diff = winPct(b) - winPct(u);
+  if(ex.missed === 'mate'){ const keeps = u > MATE_SCORE; return {ok: keeps, diff, reason: keeps ? 'mantém o mate' : 'não mantém o mate'}; }
+  const ok = diff <= (tolPp == null ? MISTAKE_OK_PP : tolPp);
+  return {ok, diff, reason: ok ? 'equivalente ao melhor' : 'pior que o melhor'};
+}
+
+const MistakeStore = {
+  _raw(){ try{ return JSON.parse(localStorage.getItem(MISTAKE_KEY) || 'null'); }catch(e){ return null; } },
+  _valid(x){
+    return !!x && typeof x === 'object' && typeof x.id === 'string' && typeof x.fen === 'string' && typeof x.key === 'string'
+      && (x.color === 'w' || x.color === 'b') && typeof x.bestUci === 'string' && Number.isFinite(x.box) && Number.isFinite(x.due);
+  },
+  _read(){
+    const o = this._raw();
+    return (o && o.v === MISTAKE_VERSION && Array.isArray(o.items)) ? o.items.filter(x => this._valid(x)) : [];
+  },
+  _write(items){
+    try{
+      const o = this._raw();
+      if(o && Number.isFinite(o.v) && o.v > MISTAKE_VERSION) return false;      // gravado por versão mais nova: não sobrescreve
+      localStorage.setItem(MISTAKE_KEY, JSON.stringify({v: MISTAKE_VERSION, items}));
+      return true;
+    }catch(e){ return false; }
+  },
+  list(){ return this._read(); },
+  get(id){ return this._read().find(x => x.id === id) || null; },
+  has(ex){ return this._read().some(x => x.id === ex.id || x.key === ex.key); },
+  /* idempotente: o mesmo lance de uma partida (id) ou a mesma posição+cor (key) não entra duas vezes.
+     → {added, duplicates, full (recusados por falta de espaço), saved (false se o armazenamento falhou)} */
+  add(exs){
+    const items = this._read(), ids = new Set(items.map(x => x.id)), keys = new Set(items.map(x => x.key));
+    const res = {added: 0, duplicates: 0, full: 0, saved: true}, fresh = [];
+    const prunable = items.filter(x => x.mastered).length;
+    for(const e of exs){
+      if(ids.has(e.id) || keys.has(e.key)){ res.duplicates++; continue; }
+      if(items.length + fresh.length >= MISTAKE_MAX + prunable){ res.full++; continue; }
+      ids.add(e.id); keys.add(e.key); fresh.push(e);
+    }
+    if(!fresh.length) return res;
+    let next = items.concat(fresh);
+    if(next.length > MISTAKE_MAX){                    // poda os dominados mais antigos (nunca os que ainda estão em treino)
+      const drop = next.length - MISTAKE_MAX;
+      const old = next.filter(x => x.mastered).sort((a, b) => ((a.masteredAt || a.createdAt || 0) - (b.masteredAt || b.createdAt || 0))).slice(0, drop);
+      const gone = new Set(old.map(x => x.id));
+      next = next.filter(x => !gone.has(x.id));
+    }
+    if(this._write(next)) res.added = fresh.length; else { res.saved = false; res.full = 0; }
+    return res;
+  },
+  update(ex){
+    const items = this._read(), i = items.findIndex(x => x.id === ex.id);
+    if(i < 0) return false;
+    items[i] = ex;
+    return this._write(items);
+  },
+  remove(id){
+    const items = this._read(), rest = items.filter(x => x.id !== id);
+    return rest.length !== items.length && this._write(rest);
+  }
+};
+/*@@TRAINING-END@@*/
+
 /* ============== ESTADO / CONFIGURAÇÕES ============== */
 const SETTINGS_KEY = 'clubeXadrez.v2';
 const settings = {style:'human', book:true, notation:'pt', sound:true, botElo:ELO_DEFAULT, timeControl:'none'};
@@ -6024,6 +6295,7 @@ function switchTab(name){
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active', p.id==='tab-'+name));
   if(name==='aberturas' && !openingsRendered){ renderOpeningsTab(); openingsRendered = true; }
   if(name==='partidas'){ if(rv.open) rvRenderAll(); else renderGamesTab(); }
+  if(name==='erros') trRenderTab();
 }
 document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click', ()=>switchTab(b.dataset.tab)));
 
@@ -6253,7 +6525,7 @@ function rvRenderAll(){
   const b = $('rv-reanalyze');
   b.textContent = rv.rep ? 'reanalisar' : 'analisar';
   b.disabled = busy;
-  rvRenderPlayers(); rvRenderAcc(); rvRenderGraph(); rvRenderMoves(); rvRenderStats(); rvRenderHl(); rvRenderPly();
+  rvRenderPlayers(); rvRenderAcc(); rvRenderGraph(); rvRenderMoves(); rvRenderStats(); rvRenderHl(); rvRenderPly(); rvRenderTrainBtn();
 }
 
 function rvRenderPlayers(){
@@ -6489,7 +6761,7 @@ function rvRenderComment(){
   if(p.critical && p.critical.includes('unico') && p.special!=='grande' && p.special!=='forcado')
     L.push(`<p>Lance único: todo outro lance era pelo menos ${CRITICAL_GAP} pp pior.</p>`);
   L.push(`<p class="dim">avaliação: ${rvFmtEval(p.evalBefore, p.mateBefore)} (melhor lance) → <b>${rvFmtEval(p.evalAfter, p.mateAfter)}</b> (lance jogado) · precisão do lance ${pt1(p.accuracy)}%</p>`);
-  box.innerHTML = `<div class="rv-cm-head k-${key}">${rvIcon(key)}<span>${tag} ${esc(san)}</span><span class="lab">${esc(SPECIAL_LABELS[key] || RV_CLS_LABEL[key])}</span></div>${L.join('')}`;
+  box.innerHTML = `<div class="rv-cm-head k-${key}">${rvIcon(key)}<span>${tag} ${esc(san)}</span><span class="lab">${esc(SPECIAL_LABELS[key] || RV_CLS_LABEL[key])}</span></div>${L.join('')}${rvTrainActHtml(i)}`;
 }
 
 /* ---- seleção de lance: atualiza tabuleiro, avaliação, gráfico, comentário e listas ---- */
@@ -6543,6 +6815,312 @@ document.addEventListener('keydown', e=>{
   else if(e.key==='Escape'){ rvClose(); }
 });
 /*@@GAMES-UI-END@@*/
+
+/* ============== ABA "ERROS" (interface do treino) ==============
+   Só desenha e conduz a sessão; a lógica (coleta, Leitner, julgamento, armazenamento) está no trecho TRAINING.
+   O tabuleiro do exercício é PRÓPRIO da aba (`tr.g`, um ChessGame novo a partir do FEN do exercício): o `game` global
+   (partida em curso) nunca é lido nem alterado aqui. Com Stockfish, um lance diferente do melhor é avaliado numa busca curta
+   (window.stockfish.analyze com purpose:'hint', a mesma instância da dica; nenhum método novo no preload/IPC). */
+const TR_SEARCH_MS = 600;       // busca curta (MultiPV) para julgar o lance do usuário
+const TR_LIST_MAX = 60;
+const tr = {session:false, queue:[], idx:-1, done:0, right:0, cur:null, g:null, sel:null, hintUsed:false, outcome:null, res:null,
+            busy:false, promo:null, wrongSq:null, last:null, msg:'', summary:null, tok:0};
+
+const trTag = x => `${x.moveNo}${x.color==='w' ? '.' : '...'}`;
+const trDayText = (ms) => new Date(ms).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'});
+const trSq = u => ({row: 8-(+u[1]), col: 'abcdefgh'.indexOf(u[0])});
+function trPvText(x){           // a linha (SAN, como veio do relatório) com a numeração a partir do lance do exercício
+  if(!x.pv || x.pv.length < 2) return '';
+  let color = x.color, num = x.moveNo; const out = [];
+  x.pv.forEach((san, j)=>{
+    out.push((j===0 || color==='w' ? `${num}${color==='w' ? '.' : '...'} ` : '') + localSan(san));
+    if(color==='b') num++;
+    color = color==='w' ? 'b' : 'w';
+  });
+  return out.join(' ');
+}
+const trStatus = x => x.mastered ? 'dominado' : (x.attempts > 0 ? `aprendendo · caixa ${x.box}` : 'novo');
+
+/* ---- lista, contagens e estado da aba ---- */
+function trRenderTab(){
+  const items = MistakeStore.list(), now = Date.now(), c = mistakeCounts(items, now);
+  $('tr-empty').hidden = items.length > 0;
+  $('tr-main').hidden = items.length === 0;
+  if(!items.length){ tr.session = false; tr.cur = null; return; }
+  $('tr-stats').innerHTML = [['novos', c.novos], ['aprendendo', c.aprendendo], ['dominados', c.dominados], ['para hoje', c.hoje]]
+    .map(([l, n]) => `<div class="tr-stat${l==='para hoje' && n ? ' hot' : ''}"><b>${n}</b><span>${l}</span></div>`).join('');
+  const b = $('tr-start');
+  b.textContent = c.hoje ? `treinar agora (${c.hoje})` : 'nada para hoje';
+  b.disabled = c.hoje === 0;
+  const nd = mistakeNextDue(items);
+  $('tr-startnote').textContent = c.hoje ? '' : (nd === null ? 'todos os exercícios estão dominados.' : `próxima revisão em ${trDayText(nd)}.`);
+  const alive = new Set(GameHistory.list().map(g => g.id));
+  const sorted = mistakeQueue(items, now, true).concat(items.filter(x => x.mastered).sort((a, b) => (b.masteredAt || 0) - (a.masteredAt || 0)));
+  const rows = sorted.slice(0, TR_LIST_MAX).map(x => {
+    const due = !x.mastered && x.due <= now;
+    return `<div class="tr-row${due ? ' due' : ''}${x.mastered ? ' mastered' : ''}${tr.cur && tr.cur.id===x.id ? ' cur' : ''}" data-id="${esc(x.id)}">`
+      + `<div class="t"><b>${esc(trTag(x))} ${esc(localSan(x.playedSan))}</b> <span class="loss">→ melhor ${esc(localSan(x.bestSan || '?'))} · −${pt1(x.loss)} pp${x.missed==='mate' ? ' · mate perdido' : (x.missed ? ' · vantagem perdida' : '')}</span></div>`
+      + `<div class="sub">${esc(trStatus(x))}${x.mastered ? '' : (due ? ' · para hoje' : ' · revisão em ' + trDayText(x.due))} · ${esc(x.white)} × ${esc(x.black)}</div>`
+      + `<div class="acts"><button class="btn" data-act="train" type="button">treinar</button>`
+      + (alive.has(x.gameId) ? `<button class="btn" data-act="game" type="button" title="abrir a partida na revisão">partida</button>` : '')
+      + `<button class="btn" data-act="del" type="button" title="remover do treino">×</button></div></div>`;
+  });
+  $('tr-list').innerHTML = rows.join('') + (sorted.length > TR_LIST_MAX ? `<p class="tr-more">mostrando ${TR_LIST_MAX} de ${sorted.length}.</p>` : '');
+  trRenderSide();
+}
+
+/* ---- painel do exercício ---- */
+function trRenderBoard(){
+  const el = $('tr-board'), x = tr.cur, g = tr.g;
+  if(!x || !g){ el.innerHTML = ''; return; }
+  const flip = x.color === 'b';
+  const legal = (tr.sel && !tr.outcome) ? g.allLegalMoves(g.turn).filter(m => m.from.row===tr.sel.row && m.from.col===tr.sel.col) : [];
+  const showBest = tr.outcome && !(tr.res && (tr.res.kind==='exact' || tr.res.kind==='alt'));
+  const bf = trSq(x.bestUci.slice(0, 2)), bt = trSq(x.bestUci.slice(2, 4));
+  const last = tr.last;
+  let h = '';
+  for(let dr = 0; dr < 8; dr++) for(let dc = 0; dc < 8; dc++){
+    const r = flip ? 7-dr : dr, c = flip ? 7-dc : dc;
+    let cls = 'sq ' + (((r+c) % 2 === 0) ? 'light' : 'dark');
+    if(last && ((last.from.row===r && last.from.col===c) || (last.to.row===r && last.to.col===c))) cls += ' lastmove';
+    if(tr.sel && tr.sel.row===r && tr.sel.col===c && !tr.outcome) cls += ' selected';
+    const t = legal.find(m => m.to.row===r && m.to.col===c);
+    if(t){ cls += ' legal'; if(g.board[r][c]) cls += ' capture'; }
+    if(tr.hintUsed && !tr.outcome && bf.row===r && bf.col===c) cls += ' best-from';
+    if(showBest && ((bf.row===r && bf.col===c) || (bt.row===r && bt.col===c))) cls += (bf.row===r && bf.col===c) ? ' best-from' : ' best-to';
+    if(tr.wrongSq && tr.wrongSq.row===r && tr.wrongSq.col===c) cls += ' wrong';
+    if(tr.outcome || tr.busy) cls += ' nohover';
+    const p = g.board[r][c];
+    h += `<div class="${cls}" data-r="${r}" data-c="${c}">`
+      + (p ? `<span class="piece">${glyph(p.color, p.type)}</span>` : '')
+      + (dc===0 ? `<span class="lbl rank">${8-r}</span>` : '')
+      + (dr===7 ? `<span class="lbl file">${'abcdefgh'[c]}</span>` : '')
+      + `</div>`;
+  }
+  el.innerHTML = h;
+}
+
+function trFeedback(){
+  const x = tr.cur, r = tr.res;
+  if(!x) return '';
+  if(!tr.outcome) return esc(tr.busy ? 'avaliando o seu lance…' : (tr.msg || 'ache o melhor lance.'));
+  const best = `<b>${esc(localSan(x.bestSan || x.bestUci))}</b>`, line = trPvText(x);
+  const played = r.playedSan ? `<b>${esc(r.playedSan)}</b>` : '';
+  const out = [];
+  if(r.kind === 'exact') out.push(`<span class="ok">certo.</span> ${best} é o melhor lance${tr.hintUsed ? ' (com dica)' : ''}.`);
+  else if(r.kind === 'alt'){
+    out.push(`<span class="ok">também serve.</span> ${played} ${r.reason==='mantém o mate' ? 'mantém o mate forçado' : `perde só ${pt1(Math.max(0, r.diff))} pp em relação ao melhor`}. o melhor era ${best}.`);
+  } else if(r.kind === 'wrong'){
+    let why = '';
+    if(r.engine && r.reason==='não mantém o mate') why = ' e não mantém o mate';
+    else if(r.engine && r.diff != null && isFinite(r.diff)) why = ` e perde ${pt1(Math.max(0, r.diff))} pp em relação ao melhor`;
+    out.push(`<span class="bad">não foi dessa vez.</span> ${played} não é o melhor lance${why}. o melhor era ${best}.`);
+    if(!r.engine) out.push(`<span class="sched">sem o Stockfish só vale o lance exato.</span>`);
+  } else out.push(`solução: ${best}.`);
+  if(line) out.push(`<br>linha: <span class="pv">${esc(line)}</span>`);
+  out.push(`<br>na partida você jogou <b>${esc(localSan(x.playedSan))}</b> (−${pt1(x.loss)} pp${x.missed==='mate' ? ', deixou escapar um mate' : (x.missed ? ', desperdiçou uma vantagem' : '')}).`);
+  const days = LEITNER_DAYS[r.box];
+  out.push(`<span class="sched">${r.mastered ? 'dominado ✓ — sai da fila.' : `caixa ${r.box} · próxima revisão ${days===0 ? 'hoje, numa nova sessão' : 'em ' + days + (days===1 ? ' dia' : ' dias')}.`}</span>`);
+  if(GameHistory.get(x.gameId)) out.push(`<button class="btn" data-act="game" type="button">ver na partida</button>`);
+  return out.join(' ');
+}
+
+function trRenderSide(){
+  const live = tr.session && tr.cur, x = tr.cur;
+  $('tr-board').hidden = !live;
+  $('tr-act').hidden = !live;
+  $('tr-promo').hidden = !(live && tr.promo);
+  if(!live){
+    const c = mistakeCounts(MistakeStore.list(), Date.now());
+    $('tr-head').innerHTML = '';
+    $('tr-fb').innerHTML = tr.summary
+      ? `<span class="ok">sessão concluída:</span> ${tr.summary.right} de ${tr.summary.done} ${tr.summary.done===1 ? 'certo' : 'certos'}.${c.hoje ? ` ainda há ${c.hoje} para hoje (os que você errou voltam).` : ''}`
+      : (c.hoje ? 'clique em “treinar agora” (ou em “treinar” num exercício) e jogue o melhor lance no tabuleiro.' : 'nada para treinar agora.');
+    return;
+  }
+  $('tr-head').innerHTML = `<span>exercício <b>${tr.idx+1}</b> de ${tr.queue.length}</span><span>jogam as <b>${x.color==='w' ? 'brancas' : 'pretas'}</b></span>`
+    + `<button class="btn" id="tr-stop" type="button">encerrar</button>`;
+  trRenderBoard();
+  if(tr.promo){
+    $('tr-promo').innerHTML = ['q', 'r', 'b', 'n'].map(t => `<button class="btn" data-promo="${t}" type="button" title="promover">${glyph(x.color, t)}</button>`).join('');
+  }
+  $('tr-fb').innerHTML = trFeedback();
+  const locked = !!tr.outcome || tr.busy;
+  $('tr-hint').disabled = locked || tr.hintUsed;
+  $('tr-solution').disabled = locked;
+  $('tr-skip').disabled = locked;
+  $('tr-next').disabled = !tr.outcome;
+  $('tr-next').textContent = tr.idx + 1 >= tr.queue.length ? 'concluir' : 'próximo';
+}
+
+/* ---- sessão ---- */
+function trStart(ids){
+  tr.tok++;
+  Object.assign(tr, {session:true, queue:ids.slice(), idx:-1, done:0, right:0, summary:null});
+  trNext();
+}
+function trNext(){
+  tr.tok++;                                               // invalida qualquer avaliação do Stockfish ainda pendente
+  tr.cur = null; tr.g = null;
+  while(tr.session){
+    tr.idx++;
+    if(tr.idx >= tr.queue.length){ tr.session = false; tr.summary = {done: tr.done, right: tr.right}; break; }
+    const x = MistakeStore.get(tr.queue[tr.idx]);
+    if(!x) continue;                                      // removido no meio da sessão
+    Object.assign(tr, {cur:x, g:gameFromFEN(x.fen), sel:null, hintUsed:false, outcome:null, res:null, busy:false, promo:null, wrongSq:null, last:null, msg:''});
+    break;
+  }
+  trRenderTab();
+}
+function trStop(){
+  tr.tok++;
+  if(tr.done) tr.summary = {done: tr.done, right: tr.right}; else tr.summary = null;
+  Object.assign(tr, {session:false, cur:null, g:null, busy:false, promo:null});
+  trRenderTab();
+}
+
+function trSquareClick(r, c){
+  if(!tr.session || !tr.cur || tr.outcome || tr.busy || tr.promo) return;
+  const g = tr.g, legal = g.allLegalMoves(g.turn);
+  if(tr.sel){
+    const m = legal.find(y => y.from.row===tr.sel.row && y.from.col===tr.sel.col && y.to.row===r && y.to.col===c);
+    if(m){
+      if(m.promotion){ tr.promo = {m}; tr.sel = {row:m.from.row, col:m.from.col}; trRenderSide(); return; }
+      trAttempt(m); return;
+    }
+  }
+  const p = g.board[r][c];
+  tr.sel = (p && p.color === g.turn) ? {row:r, col:c} : null;
+  trRenderBoard();
+}
+
+/* O lance diferente do melhor vale se ficar a ≤ 5 pp de chance de vitória (em exercício de mate perdido, só se mantiver o mate).
+   Busca curta com MultiPV 5 na posição do exercício; se o lance não estiver entre as linhas, busca a posição depois dele. */
+async function trJudge(x, uci){
+  const g2 = gameFromFEN(x.fen), m2 = findMoveByUci(g2, uci);
+  if(!m2) return null;
+  g2.makeMove(m2);
+  if(g2.gameOver && g2.result === 'checkmate') return {ok:true, diff:0, reason: x.missed==='mate' ? 'mantém o mate' : 'dá mate'};   // dar mate é sempre o melhor
+  const base = {startFen: x.fen, movetime: TR_SEARCH_MS, purpose: 'hint'};
+  const a = await window.stockfish.analyze(Object.assign({}, base, {moves: [], multipv: 5}));
+  if(!a || !Array.isArray(a.lines) || !a.lines.length) return null;
+  const sign = x.color === 'w' ? 1 : -1;
+  const cps = a.lines.map(l => l.cp).filter(Number.isFinite);
+  if(!cps.length) return null;
+  const bestCp = cps.reduce((p, q) => (sign*q > sign*p ? q : p));
+  const mine = a.lines.find(l => l.uci === uci);
+  let userCp = mine ? mine.cp : null;
+  if(userCp === null){
+    const b = await window.stockfish.analyze(Object.assign({}, base, {moves: [uci], multipv: 1}));
+    if(!b || !Array.isArray(b.lines) || !b.lines.length) return null;
+    userCp = b.lines[0].cp;                                // já em perspectiva das brancas
+  }
+  return judgeAlternative(x, bestCp, userCp);
+}
+
+async function trAttempt(m){
+  const x = tr.cur, tok = tr.tok, uci = moveToUci(m);
+  tr.sel = null; tr.promo = null; tr.wrongSq = null;
+  if(uci === x.bestUci){ trResolve('exact', m, {}); return; }
+  let v = null;
+  if(hasStockfishAnalysis()){
+    tr.busy = true; trRenderSide();
+    try{ v = await trJudge(x, uci); }catch(e){ v = null; }
+    if(tok !== tr.tok || tr.cur !== x) return;             // encerrou, pulou ou mudou de exercício enquanto avaliava
+    tr.busy = false;
+  }
+  trResolve(v && v.ok ? 'alt' : 'wrong', m, v || {});
+}
+
+/* grava o resultado UMA vez por exercício (o primeiro vale): atualiza a caixa e o vencimento */
+function trResolve(kind, m, v){
+  if(!tr.cur || tr.outcome) return;
+  const x = tr.cur, g = tr.g, good = kind === 'exact' || kind === 'alt';
+  const outcome = kind === 'solution' ? 'solucao' : (good ? (tr.hintUsed ? 'dica' : 'acertou') : 'errou');
+  let playedSan = null;
+  if(m) playedSan = localSan(g.toAlgebraic(m, g.board[m.from.row][m.from.col], g.allLegalMoves(g.turn)));   // antes de mover
+  if(good){ g.makeMove(m); tr.last = {from:{...m.from}, to:{...m.to}}; playSound(m.capture ? 'capture' : 'move'); }
+  else if(m) tr.wrongSq = {row:m.to.row, col:m.to.col};
+  const upd = leitnerApply(x, outcome, Date.now());
+  MistakeStore.update(upd);
+  tr.cur = upd; tr.outcome = outcome; tr.done++; if(good) tr.right++;
+  tr.res = {kind, playedSan, diff: v && v.diff, reason: v && v.reason, engine: hasStockfishAnalysis(), box: upd.box, mastered: upd.mastered};
+  trRenderTab();
+}
+function trOpenGame(gameId, ply){
+  if(!GameHistory.get(gameId)) return;
+  switchTab('partidas'); rvOpen(gameId); rvGoto(ply);
+}
+
+$('tr-board').addEventListener('click', e => { const sq = e.target.closest('.sq'); if(sq) trSquareClick(+sq.dataset.r, +sq.dataset.c); });
+$('tr-start').addEventListener('click', () => {
+  const q = mistakeQueue(MistakeStore.list(), Date.now());
+  if(q.length) trStart(q.map(x => x.id));
+});
+$('tr-hint').addEventListener('click', () => {
+  if(!tr.cur || tr.outcome || tr.busy) return;
+  tr.hintUsed = true; tr.msg = 'a casa marcada é a da peça que deve se mover.'; trRenderSide();
+});
+$('tr-solution').addEventListener('click', () => { if(tr.cur && !tr.outcome && !tr.busy) trResolve('solution', null, {}); });
+$('tr-skip').addEventListener('click', () => { if(tr.cur && !tr.outcome && !tr.busy) trNext(); });     // pular não muda a caixa nem o vencimento
+$('tr-next').addEventListener('click', () => { if(tr.outcome) trNext(); });
+$('tr-promo').addEventListener('click', e => {
+  const b = e.target.closest('[data-promo]');
+  if(!b || !tr.promo) return;
+  const m = tr.promo.m; m.promoteTo = b.dataset.promo; tr.promo = null;
+  trAttempt(m);
+});
+$('tr-head').addEventListener('click', e => { if(e.target.id === 'tr-stop') trStop(); });
+$('tr-fb').addEventListener('click', e => { if(e.target.closest('[data-act="game"]') && tr.cur) trOpenGame(tr.cur.gameId, tr.cur.ply); });
+$('tr-list').addEventListener('click', e => {
+  const row = e.target.closest('.tr-row'), b = e.target.closest('[data-act]');
+  if(!row || !b) return;
+  const id = row.dataset.id, x = MistakeStore.get(id);
+  if(!x) return;
+  if(b.dataset.act === 'train') trStart([id]);
+  else if(b.dataset.act === 'game') trOpenGame(x.gameId, x.ply);
+  else if(b.dataset.act === 'del' && confirm('remover este exercício do treino?')){
+    MistakeStore.remove(id);
+    if(tr.cur && tr.cur.id === id) trNext(); else trRenderTab();
+  }
+});
+
+/* ---- revisão: guardar erros e adicionar um lance ao treino ---- */
+const rvTrNote = {id:null, text:''};
+function rvRenderTrainBtn(){
+  const b = $('rv-savetr'), note = $('rv-trnote');
+  note.textContent = rvTrNote.id === rv.id ? rvTrNote.text : '';
+  if(!rv.rep){ b.hidden = true; return; }
+  b.hidden = false;
+  const all = collectMistakes(rv.rec, rv.rep, {now: Date.now()}), pend = all.filter(x => !MistakeStore.has(x));
+  if(!all.length){ b.textContent = 'sem erros para guardar'; b.disabled = true; }
+  else if(!pend.length){ b.textContent = 'erros guardados no treino ✓'; b.disabled = true; }
+  else { b.textContent = `guardar erros no treino (${pend.length})`; b.disabled = false; }
+}
+function rvTrainActHtml(i){
+  if(!rv.rep) return '';
+  const x = exerciseFromPly(rv.rec, rv.rep, i, {now: Date.now()});
+  if(!x) return '';
+  const has = MistakeStore.has(x);
+  return `<div class="rv-cm-act"><button class="btn" id="rv-addtr" type="button"${has ? ' disabled' : ''}>${has ? 'no treino ✓' : 'adicionar ao treino'}</button></div>`;
+}
+function rvTrainResult(res){
+  rvTrNote.id = rv.id;
+  rvTrNote.text = res.saved === false ? 'não foi possível gravar (armazenamento indisponível).'
+    : (res.full ? `treino cheio: ${res.full} ${res.full===1 ? 'não coube' : 'não couberam'} (limite ${MISTAKE_MAX}).` : '');
+}
+$('rv-savetr').addEventListener('click', () => {
+  if(!rv.rep) return;
+  rvTrainResult(MistakeStore.add(collectMistakes(rv.rec, rv.rep, {now: Date.now()})));
+  rvRenderTrainBtn(); rvRenderComment();
+});
+$('rv-comment').addEventListener('click', e => {
+  if(e.target.id !== 'rv-addtr' || !rv.rep) return;
+  const x = exerciseFromPly(rv.rec, rv.rep, rv.ply, {now: Date.now()});
+  if(!x) return;
+  rvTrainResult(MistakeStore.add([x]));
+  rvRenderComment(); rvRenderTrainBtn();
+});
 
 /* ============== CONTROLES ============== */
 function syncButtons(){
