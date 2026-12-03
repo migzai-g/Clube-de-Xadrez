@@ -8,7 +8,7 @@ e histórico com revisão. Roda no **Windows**, **Linux** e **macOS**.
 
 - [Começo rápido](#começo-rápido)
 - [Instalar no Windows e Linux](#instalar-no-windows-e-linux)
-- [O que tem](#o-que-tem) — jogar · aberturas · visual e temas
+- [O que tem](#o-que-tem) — jogar · aberturas · visual e temas · treino dos erros
 - [Análise de partidas](#análise-de-partidas)
 - [Histórico e revisão de partidas](#histórico-e-revisão-de-partidas)
 - [Testes](#testes)
@@ -81,8 +81,10 @@ sudo dnf install fuse-libs     # Fedora
 
 ### Jogar
 
-- **Bot com Stockfish 19** (WASM lite, roda num processo à parte): 4 níveis — ≈ 1300 / ≈ 1800 / ≈ 2400 Elo (`UCI_Elo`,
-  o mínimo do Stockfish é 1320) e **força máxima** no *mestre*. O livro de aberturas continua valendo antes da busca.
+- **Bot com Stockfish 19** (WASM lite, roda num processo à parte) com **slider de Elo** (veja
+  [Slider de Elo do bot](#slider-de-elo-do-bot)): 1320 a 3190 (`UCI_Elo`, o mínimo do Stockfish é 1320) e uma última posição,
+  **máximo** (força total). Os 4 botões (fácil / médio / difícil / mestre) são atalhos: 1320 / 1800 / 2400 / máximo.
+  O livro de aberturas continua valendo antes da busca.
   Estilo **Humano** = responde com uma pausa de reflexão; **Máquina** = responde na hora.
   Fora do Electron (abrindo `app/index.html` no navegador) ou se o Stockfish falhar, o bot cai no engine antigo
   descrito abaixo, que também é o plano B da análise de partidas (que, no Electron, usa o Stockfish — veja
@@ -119,7 +121,7 @@ sudo dnf install fuse-libs     # Fedora
 - Desfazer, desistir, copiar/baixar **PGN** (com ECO e abertura) e copiar **FEN**.
 - **Histórico de partidas**: toda partida concluída (mate, empate ou desistência) é salva sozinha no
   `localStorage` (`clubeXadrez.history`) com jogadores, resultado, data, duração, modo, controle de tempo
-  (`none`, o app não tem relógio), PGN, lances e a posição (FEN) após cada lance. API no console:
+  (`none` ou `'5+3'`, veja [Relógio](#relógio-e-controles-de-tempo)), PGN, lances (com o tempo restante, se houve relógio) e a posição (FEN) após cada lance. API no console:
   `GameHistory.list()`, `.get(id)`, `.remove(id)`.
 - Notação em português (C, B, T, D, R) ou inglesa (N, B, R, Q, K). As preferências ficam salvas.
 
@@ -233,14 +235,102 @@ vistos. Os relatórios salvos por versões anteriores (`v` < 3) são refeitos so
 
 [↑ índice](#topo)
 
+### Slider de Elo do bot
+
+Só no Electron (com Stockfish). O controle vai de **1320 a 3190, de 10 em 10**, e a posição final é **máximo** (o engine
+recebe `elo = null`, sem limite de força). Os botões fácil / médio / difícil / mestre movem o slider para 1320 / 1800 / 2400 /
+máximo; em qualquer outro valor nenhum atalho fica marcado. Mudar o Elo vale já no próximo lance do bot, como os botões antes.
+
+Decisões:
+- **Representação**: `settings.botElo` é um número de 1320 a 3190 ou **3200 = máximo** (um número só, para o registro e o PGN
+  não precisarem de `null`). Valores fora do passo são arredondados; acima de 3190 vira máximo. A decisão pura (normalizar,
+  nível mais próximo, tempo por lance, migração) fica em `/*@@ELO-START@@*/`, testada em `test/elo.test.js`.
+- **Tempo por lance** (`ms`): interpolação linear entre os valores de `SF_LEVELS` (1320→250, 1800→500, 2400→900) até 3190→2000;
+  o máximo usa 2000 ms (o de antes). Ex.: 1850 → 530 ms.
+- **Nível 1–4 mais próximo** (distância em Elo, máximo = nível 4; empate cai no mais baixo): é o que o livro de aberturas, o
+  estilo humano (atrasos) e o engine antigo usam. Fica em `difficulty`, derivado de `botElo`.
+- **Migração**: quem só tinha `difficulty` salvo continua no mesmo nível (1→1320, 2→1800, 3→2400, 4→máximo). O `difficulty`
+  continua sendo gravado junto, por compatibilidade.
+- **Sem Stockfish** (HTML aberto no navegador): o slider fica escondido e valem só os 4 botões, que usam o engine antigo
+  (um Elo intermediário salvo antes marca o nível mais próximo).
+- **Histórico/PGN**: o registro ganha `botElo` (e mantém `botLevel`; registros antigos sem `botElo` abrem normalmente); o nome
+  do bot vira `Bot (1850, humano)` / `Bot (máximo, máquina)`; o PGN ganha `[WhiteElo]` ou `[BlackElo]` só do lado do bot
+  (`3200` = máximo, sem limite).
+
+### Relógio e controles de tempo
+
+Seletor **controle de tempo** na aba *jogar* (vale nos dois modos): **sem relógio** (padrão; o jogo é exatamente o de antes) e
+presets bullet `1+0` `2+1` · blitz `3+0` `3+2` `5+0` `5+3` · rápida `10+0` `10+5` `15+10` `30+0`, ou **personalizado** (minutos de 0,5 a
+180 e incremento de 0 a 60 s). A escolha vale **a partir da próxima "nova partida"** (não mexe na partida em curso; a dica avisa) e fica em
+`settings.timeControl` (`'5+3'` ou `'none'`). Com relógio aparecem duas faixas **nome + tempo** acima e abaixo do tabuleiro, que seguem a
+orientação do tabuleiro (`flipped`/jogar de pretas): a do lado da vez fica em destaque, abaixo de 15 s o relógio muda de estilo ("pouco
+tempo") e abaixo de 10 s mostra décimos (`0:09.3`). A conta é por timestamps (`Date.now()`, nunca contando ticks); a tela só redesenha a ~10 Hz.
+O tempo **continua correndo** se você trocar de aba do app ou estiver revendo lances anteriores.
+
+Decisões:
+- **Início**: nada corre antes do 1º lance das brancas; depois dele corre o relógio das pretas, e o das brancas só volta a correr
+  depois do 1º lance das pretas (então o 1º lance de cada lado não custa tempo das brancas, mas o das pretas conta o tempo que elas
+  pensam). **Sem incremento no 1º lance de cada lado**; depois, incremento Fischer a cada lance.
+- **Queda de bandeira**: novo término `timeout` (`game.result='timeout'`, `game.loser` = quem estourou, `game.timeoutDraw`), na camada
+  de UI como o `resign()` — o `ChessGame` não mudou. Se o adversário **não tem material para dar mate** vira **empate**
+  (`1/2-1/2`): usa a regra de material insuficiente do engine aplicada só às peças dele (rei, rei+peça menor, só bispos da mesma cor
+  de casa); com peão, torre, dama, dois cavalos ou bispos de cores diferentes ele ganha. As peças de quem estourou não entram na conta
+  (simplificação: pode dar empate em raros casos de "mate cooperado" que o FIDE contaria como vitória). Um lance feito depois de o
+  tempo ter acabado não vale: é queda de bandeira.
+- **"Voltar jogada" fica desativado em partida com relógio** (devolver o lance seria dar tempo de graça); sem relógio funciona como antes.
+  Linhas de abertura carregadas pela aba *aberturas* e posições soltas também começam sem relógio.
+- **Bot com relógio**: o relógio dele corre enquanto ele pensa (a latência do IPC entra na conta). Orçamento por lance
+  (`botTimeBudget`, função pura): `restante/30 + incremento×0,8`, limitado ao tempo do nível/Elo (`msForElo`), sempre deixando ~150 ms de
+  margem e com mínimo de ~50 ms; o orçamento vira o `movetime` do Stockfish. O atraso artificial do estilo humano nunca passa do orçamento;
+  **lance de livro ou forçado sai na hora**. Se o Stockfish demorar mais do que o tempo, o bot cai por bandeira como qualquer um.
+  No engine antigo (plano B, que é síncrono) um orçamento pequeno escolhe um nível mais leve (`fallbackLevelForBudget`).
+- **Histórico/PGN**: o registro grava `timeControl` (`'5+3'`; antes era sempre `'none'`) e, nos `moves`, o campo opcional `clk` (ms que
+  restavam a quem jogou, já com o incremento); registros antigos continuam válidos. O PGN ganha `[TimeControl "300+3"]`,
+  `[Termination "Time forfeit"]` na queda de bandeira (inclusive quando vira empate) e `{[%clk 0:04:58.3]}` depois de cada lance
+  (o lance das pretas depois de um comentário repete o número: `1... e5`). A revisão mostra o término como "tempo esgotado".
+- Lógica pura (formato do texto, relógio, orçamento do bot, bandeira × material) em `/*@@CLOCK-START@@*/`, testada em `test/clock.test.js`
+  com `now()` injetado.
+
+### Treino dos meus erros (aba "erros")
+
+Os erros que **você** cometeu viram exercícios "ache o melhor lance", revisados com repetição espaçada. Aba nova ao lado de
+*jogar / aberturas / partidas* (não confundir com o modo treino da aba *aberturas*).
+
+**Como entram**: na revisão de uma partida já analisada, o botão **guardar erros no treino (N)** guarda os seus lances com
+`cls` erro/capivarada ou `missed` (vantagem/mate perdidos); em cada lance há também **adicionar ao treino**. É idempotente: o id é
+`idDaPartida:nºDoMeioLance`, e a mesma posição+cor (FEN sem os contadores de lances) não entra duas vezes, nem ao clicar de novo nem ao
+reanalisar (o progresso do exercício é mantido). Partida vs bot: só o lado do usuário (`playerColor`; em registro antigo deduz pelo nome);
+partida "sozinho": os dois lados, com a cor marcada. Sem análise (ou análise de outra versão da partida) não entra nada.
+
+**Decisões**:
+- **"Já perdido"**: ignora o lance se, com o *melhor* lance, quem jogou já estava em ≤ **−500 cp** (`MISTAKE_LOST_CP`, ajustável) ou
+  levando mate. Lance de **livro** marcado como erro também é ignorado (a busca rasa discorda da teoria). "Adicionar ao treino" à mão
+  ignora o limiar (foi escolha explícita) e vale para qualquer lance cujo melhor lance seja diferente do jogado, inclusive do adversário.
+- **Leitner** (`leitnerApply`, puro): caixas 0–4 com intervalos **[0, 1, 3, 7, 21] dias**; o vencimento é o *início do dia local*.
+  Acertou sem dica → sobe uma caixa. **Errou ou viu a solução → caixa 0**. **Acertou usando dica → desce uma caixa** (mín. 0).
+  Acertar na caixa 4 = **dominado** (sai da fila). **Pular não muda nada.** O primeiro resultado de cada exercício na sessão vale; quem
+  errou volta na próxima sessão (vence "hoje"), não na mesma. Fila do dia: vencidos, mais antigos primeiro e depois maior perda.
+- **Julgamento**: acerto exato = `bestUci`, sem busca. Lance diferente com Stockfish: busca curta (600 ms, MultiPV 5) com
+  `window.stockfish.analyze` e `purpose:'hint'` (nenhum método novo no preload/IPC); se o lance não está entre as linhas, uma 2ª busca na
+  posição depois dele. Vale "também serve" se ficar a ≤ **5 pp** de chance de vitória do melhor (`MISTAKE_OK_PP`); em exercício de **mate
+  perdido** só vale lance que mantém o mate; dar mate sempre vale. Sem Stockfish: só o lance exato. Promoção pergunta a peça.
+- **Tabuleiro próprio** (`tr.g`, um `ChessGame` do FEN do exercício; o `game` global nunca é lido nem alterado), lado a jogar embaixo,
+  lance por clique-clique. Botões: dica (destaca a casa de origem), ver solução, pular, próximo/concluir, encerrar.
+- **Armazenamento**: `localStorage['clubeXadrez.mistakes']` = `{v:1, items}`; limite de **300** exercícios; cheio, poda os **dominados
+  mais antigos** e, se não houver dominados, recusa os novos (avisa; nunca apaga o que ainda está em treino). Itens inválidos são
+  descartados, falha de gravação não lança (aviso na revisão) e versão mais nova que a conhecida não é sobrescrita. Cada exercício é uma
+  cópia independente: apagar a partida do histórico não apaga os exercícios ("ver na partida" some).
+- Lógica pura em `/*@@TRAINING-START@@*/` (testada em `test/training.test.js`); a interface fica depois do trecho GAMES-UI.
+- Em telas estreitas (≤ 640 px) a barra de abas quebra linha (com a 4ª aba ela estourava a largura; já estourava 43 px antes).
+
 ## Histórico e revisão de partidas
 
 Só interface: lê `GameHistory` (partidas salvas) e `GameAnalysis` (relatório por lance) e desenha. Nenhuma nota, classe ou
 avaliação é calculada na tela — o motor, o livro, o histórico e as regras de classificação não foram alterados. O código fica
 entre `/*@@GAMES-UI-START@@*/` e `/*@@GAMES-UI-END@@*/` (fora do trecho do engine); o CSS está no bloco `v1.3`.
 
-**Lista** — uma linha por partida: resultado (v / d / e), adversário, desfecho, data, tempo (duração; o app ainda não tem
-relógio, então `timeControl` só aparece se um dia deixar de ser `none`), nº de lances e, se já analisada, a sua precisão.
+**Lista** — uma linha por partida: resultado (v / d / e), adversário, desfecho, data, tempo (duração; `timeControl` aparece quando
+houve relógio), nº de lances e, se já analisada, a sua precisão.
 Filtros por **resultado** (vitórias, derrotas, empates) e **modalidade** (vs bot, 2 jogadores), com contadores que se ajustam
 um ao outro. Em partidas de 2 jogadores, vitória/derrota são do jogador 1 (brancas). Apagar pede confirmação (2 cliques).
 O fim de uma partida em *jogar* ganha o botão **revisar partida**.
@@ -285,6 +375,15 @@ regras de empate, notação SAN e o bot (mate em 1, uso do livro), o histórico 
 O teste de interface da análise (Worker, progresso, cache): `python3 test/analysis-ui.test.py`. O do caminho com Stockfish
 (stub de `window.stockfish`: progresso, cancelar, cache por engine, plano B, rótulo): `python3 test/review-ui.test.py`.
 O teste de interface do histórico e da revisão (lista, filtros, navegação, gráfico, destaques): `python3 test/games-ui.test.py`.
+`node test/elo.test.js` (no `npm test`) cobre a parte pura do slider de Elo; `python3 test/elo-ui.test.py` (Playwright, `window.stockfish` simulado) cobre
+o slider na interface: atalhos, persistência, Elo e ms enviados ao engine, nome do bot, `botElo` e `[BlackElo]`/`[WhiteElo]`, migração, registro antigo,
+sem Stockfish e os 5 temas.
+`node test/clock.test.js` (no `npm test`) cobre o relógio puro com `now()` injetado; `python3 test/clock-ui.test.py` usa o `page.clock` do Playwright (tempo falso, sem esperar de
+verdade) e um `window.stockfish` simulado: seletor e persistência, início, destaque do lado, incremento, tempo correndo ao rever lances/trocar de aba, tabuleiro
+invertido, décimos e "pouco tempo", queda de bandeira (derrota e empate), lance tardio, registro e PGN, mate/desistência, personalizado, bot (orçamento, relógio dele
+correndo, queda com engine travado) e os 5 temas. **Atenção**: com o tempo falso o engine antigo (que mede tempo com `Date.now()`) nunca estouraria o limite,
+por isso esse teste sempre usa o Stockfish simulado.
+`node test/training.test.js` (no `npm test`) cobre a parte pura do treino: coleta (lados, "já perdido", dedupe, livro, sem análise, registro antigo), Leitner, fila e contagens, lance alternativo (5 pp, mate) e o armazenamento (idempotência, JSON corrompido, versão, quota, limite e poda). `python3 test/training-ui.test.py` (Playwright, `window.stockfish` simulado e `Date.now` deslocável para passar os dias) cobre a aba na interface: guardar/adicionar na revisão, sessão, dica, erro, acerto, alternativo, mate, promoção, dominado, pular, "ver na partida", apagar partida, persistência, vencimentos, sem Stockfish, armazenamento quebrado, os 5 temas (contraste) e larguras 1280/820/420.
 
 [↑ índice](#topo)
 
@@ -300,6 +399,12 @@ Clube-de-Xadrez/
 │   └── index.html     → o jogo inteiro (HTML + CSS + JS em um arquivo só)
 └── test/
     ├── engine.test.js → testes do engine (npm test)
+    ├── elo.test.js    → Elo do bot: normalização, nível mais próximo, ms por lance, migração (npm test)
+    ├── elo-ui.test.py → slider de Elo na interface, com Stockfish simulado (Playwright)
+    ├── clock.test.js  → relógio: início, incremento, bandeira, material insuficiente, orçamento do bot (npm test)
+    ├── clock-ui.test.py → relógio na interface com page.clock (tempo falso) e Stockfish simulado (Playwright)
+    ├── training.test.js → treino dos erros: coleta, Leitner, julgamento, armazenamento (npm test)
+    ├── training-ui.test.py → aba erros na interface, com Stockfish simulado (Playwright)
     ├── stockfish.test.js → integração com o Stockfish (npm run test:stockfish)
     ├── review.test.js → análise de partidas com Stockfish de verdade (npm run test:stockfish)
     ├── review-ui.test.py → análise com Stockfish simulado na interface (Playwright)
