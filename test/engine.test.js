@@ -158,7 +158,12 @@ check('SAN desambigua torres (Rad1 / Rhd1)', sanToMove(g,'Rad1')!==null && sanTo
 console.log('Bot');
 g = new ChessGame(); play(g,'f3 e5 g4');
 for(const style of ['human','machine']){
-  let hit = 0; for(let i=0;i<5;i++){ const r = E.chooseBotMove(g,3,{style,book:false}); if(g.toAlgebraic(r.move,g.board[r.move.from.row][r.move.from.col])==='Qh4') hit++; }
+  // O estilo humano deixa de ver um mate com probabilidade 1 − mateSight (3% no nível 3) de propósito.
+  // Para o teste ser determinístico, Math.random fica fixo em 0 (sempre "enxerga" o mate) só durante a busca.
+  const realRandom = Math.random; Math.random = () => 0;
+  let hit = 0;
+  try { for(let i=0;i<5;i++){ const r = E.chooseBotMove(g,3,{style,book:false}); if(g.toAlgebraic(r.move,g.board[r.move.from.row][r.move.from.col])==='Qh4') hit++; } }
+  finally { Math.random = realRandom; }
   check(`acha mate em 1 (${style}, difícil)`, hit===5, hit+'/5');
 }
 g = new ChessGame(); const r = E.chooseBotMove(g,2,{style:'human',book:true});
