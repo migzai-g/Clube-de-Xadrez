@@ -88,7 +88,7 @@ with sync_playwright() as p:
 
     # 1) estado vazio amigável
     pg.click('[data-tab=erros]')
-    check('abas: jogar / aberturas / partidas / erros', pg.eval_on_selector_all('.tab-btn', 'e=>e.map(x=>x.textContent)') == ['jogar', 'aberturas', 'partidas', 'erros'])
+    check('abas: jogar / aberturas / partidas / erros', pg.eval_on_selector_all('.tab-btn', 'e=>e.map(x=>x.textContent)') == ['Jogar', 'Aberturas', 'Partidas', 'Erros'])
     check('sem exercícios: mensagem amigável e sem painel de treino', pg.is_visible('#tr-empty') and not pg.is_visible('#tr-main') and 'analise uma partida na aba partidas' in txt(pg, '#tr-empty'), txt(pg, '#tr-empty'))
 
     # 2) revisão: guardar erros (idempotente) e adicionar um lance
@@ -281,7 +281,7 @@ with sync_playwright() as p:
       const el = document.querySelector(sel); const fg = parse(getComputedStyle(el).color), bg = bgOf(el);
       const a = lum(fg) + 0.05, b = lum(bg) + 0.05; return Math.max(a, b) / Math.min(a, b);
     }"""
-    for th in ['fosforo', 'ambar', 'gelo', 'violeta', 'papel']:
+    for th in ['claro', 'escuro']:
         pg.evaluate(f"document.documentElement.setAttribute('data-theme','{th}')"); pg.wait_for_timeout(300)
         ratios = {s: pg.evaluate(LUM, s) for s in ['#tr-fb', '.tr-row .t', '.tr-row .sub', '.tr-stat b', '.tr-stat span', '#tr-head', '#tr-fb .bad']}
         low = {k: round(v, 2) for k, v in ratios.items() if v < 3.0}
@@ -289,7 +289,7 @@ with sync_playwright() as p:
         shadow = pg.evaluate("getComputedStyle(document.querySelector('#tr-board .sq.best-to')).boxShadow")
         check(f'tema {th}: textos legíveis (contraste ≥ 3) e tabuleiro quadrado', not low and abs(bd[0] - bd[1]) <= 1 and bd[0] > 200 and shadow != 'none', (low, bd, shadow))
         pg.screenshot(path=str(pathlib.Path(__file__).resolve().parent / 'shots' / f'erros-{th}.png'))
-    pg.evaluate("document.documentElement.setAttribute('data-theme','fosforo')")
+    pg.evaluate("document.documentElement.setAttribute('data-theme','claro')")
     for w in (1280, 820, 420):
         pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(150)
         ov = pg.evaluate('document.documentElement.scrollWidth - window.innerWidth')

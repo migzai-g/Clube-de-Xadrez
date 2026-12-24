@@ -138,7 +138,7 @@ with sync_playwright() as p:
     check('sem erros de página (fallback)', not pg.errors, pg.errors)
 
     # 8) os 5 temas: o slider aparece e usa a cor de destaque do tema
-    for th in ['fosforo', 'ambar', 'gelo', 'violeta', 'papel']:
+    for th in ['claro', 'escuro']:
         pg = page(theme=th)
         pg.evaluate(f"document.documentElement.setAttribute('data-theme', '{th}')")
         box = pg.locator('#elo-slider').bounding_box()

@@ -216,7 +216,7 @@ with sync_playwright() as p:
     check('resposta tardia do bot é descartada (nenhum lance depois da queda)', pg.evaluate('game.history.length') == 1)
 
     # 13) os 5 temas: faixas legíveis
-    for th in ['fosforo', 'ambar', 'gelo', 'violeta', 'papel']:
+    for th in ['claro', 'escuro']:
         pg = page(saved={'settings': {'timeControl': '5+0', 'style': 'machine', 'book': False, 'notation': 'pt', 'sound': False}, 'mode': 'self', 'playerColor': 'w'})
         pg.evaluate(f"document.documentElement.setAttribute('data-theme', '{th}')")
         pg.click('#new-game'); pg.clock.run_for(100)

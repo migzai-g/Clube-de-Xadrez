@@ -18,7 +18,7 @@ with sync_playwright() as p:
     pg.goto(APP.as_uri()); pg.wait_for_timeout(400)
 
     # --- aba e estado vazio ---
-    check('aba "partidas" existe e está em minúsculas', pg.inner_text('[data-tab=partidas]')=='partidas')
+    check('aba "partidas" existe', pg.inner_text('[data-tab=partidas]')=='Partidas')
     pg.click('[data-tab=partidas]'); pg.wait_for_timeout(100)
     check('estado vazio orienta o jogador', 'nenhuma partida concluída' in pg.inner_text('#gm-list'))
     pg.screenshot(path=str(SHOTS/'1-vazio.png'))

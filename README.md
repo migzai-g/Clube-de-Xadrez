@@ -135,12 +135,9 @@ a linha no tabuleiro: lances fora da linha são recusados e contados como erro; 
 
 ### Visual e temas
 
-**Visual**: tema "terminal hacker clean" (fundo `#090c0a`, fonte monoespaçada, verde-fósforo discreto, títulos e
-botões em minúsculas) e peças desenhadas em SVG puro (`<symbol id="pc-p|n|b|r|q|k">`), sem depender de fontes.
-
-- **Temas visuais**: cinco paletas (fósforo, âmbar, gelo, violeta e papel) trocadas pelos quadradinhos de cor ao lado das
-  abas; a escolha fica no `localStorage` (`xadrez-tema`). As cores vivem em variáveis CSS, no bloco `IDENTIDADE v2` do
-  `<style>`.
+Interface simples, com cantos arredondados e somente preto, branco e tons de cinza. O botão no topo alterna entre o
+**tema claro** e o **tema escuro**; a escolha fica no `localStorage` (`xadrez-tema`). Na primeira vez, o app segue o
+tema do sistema. As cores são variáveis CSS no bloco `Temas` de `app/index.html`.
 
 [↑ índice](#topo)
 
@@ -377,13 +374,13 @@ O teste de interface da análise (Worker, progresso, cache): `python3 test/analy
 O teste de interface do histórico e da revisão (lista, filtros, navegação, gráfico, destaques): `python3 test/games-ui.test.py`.
 `node test/elo.test.js` (no `npm test`) cobre a parte pura do slider de Elo; `python3 test/elo-ui.test.py` (Playwright, `window.stockfish` simulado) cobre
 o slider na interface: atalhos, persistência, Elo e ms enviados ao engine, nome do bot, `botElo` e `[BlackElo]`/`[WhiteElo]`, migração, registro antigo,
-sem Stockfish e os 5 temas.
+sem Stockfish e os 2 temas.
 `node test/clock.test.js` (no `npm test`) cobre o relógio puro com `now()` injetado; `python3 test/clock-ui.test.py` usa o `page.clock` do Playwright (tempo falso, sem esperar de
 verdade) e um `window.stockfish` simulado: seletor e persistência, início, destaque do lado, incremento, tempo correndo ao rever lances/trocar de aba, tabuleiro
 invertido, décimos e "pouco tempo", queda de bandeira (derrota e empate), lance tardio, registro e PGN, mate/desistência, personalizado, bot (orçamento, relógio dele
-correndo, queda com engine travado) e os 5 temas. **Atenção**: com o tempo falso o engine antigo (que mede tempo com `Date.now()`) nunca estouraria o limite,
+correndo, queda com engine travado) e os 2 temas. **Atenção**: com o tempo falso o engine antigo (que mede tempo com `Date.now()`) nunca estouraria o limite,
 por isso esse teste sempre usa o Stockfish simulado.
-`node test/training.test.js` (no `npm test`) cobre a parte pura do treino: coleta (lados, "já perdido", dedupe, livro, sem análise, registro antigo), Leitner, fila e contagens, lance alternativo (5 pp, mate) e o armazenamento (idempotência, JSON corrompido, versão, quota, limite e poda). `python3 test/training-ui.test.py` (Playwright, `window.stockfish` simulado e `Date.now` deslocável para passar os dias) cobre a aba na interface: guardar/adicionar na revisão, sessão, dica, erro, acerto, alternativo, mate, promoção, dominado, pular, "ver na partida", apagar partida, persistência, vencimentos, sem Stockfish, armazenamento quebrado, os 5 temas (contraste) e larguras 1280/820/420.
+`node test/training.test.js` (no `npm test`) cobre a parte pura do treino: coleta (lados, "já perdido", dedupe, livro, sem análise, registro antigo), Leitner, fila e contagens, lance alternativo (5 pp, mate) e o armazenamento (idempotência, JSON corrompido, versão, quota, limite e poda). `python3 test/training-ui.test.py` (Playwright, `window.stockfish` simulado e `Date.now` deslocável para passar os dias) cobre a aba na interface: guardar/adicionar na revisão, sessão, dica, erro, acerto, alternativo, mate, promoção, dominado, pular, "ver na partida", apagar partida, persistência, vencimentos, sem Stockfish, armazenamento quebrado, os 2 temas (contraste) e larguras 1280/820/420.
 
 [↑ índice](#topo)
 
