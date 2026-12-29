@@ -2,7 +2,7 @@
    Carrega o trecho ENGINE (FEN, winPct, MATE_SCORE) e /*@@TRAINING-START@@*\/../*@@TRAINING-END@@*\/ de app/index.html num
    contexto isolado, com um localStorage falso. O tempo é injetado (now), então nada aqui espera de verdade. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const engine = cut('/*@@ENGINE-START@@*/', '/*@@ENGINE-END@@*/'), code = cut('/*@@TRAINING-START@@*/', '/*@@TRAINING-END@@*/');
 

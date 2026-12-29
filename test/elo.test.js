@@ -1,7 +1,7 @@
 /* Testes do Elo do bot (sem dependências): node test/elo.test.js
    Carrega só o trecho /*@@ELO-START@@*\/../*@@ELO-END@@*\/ de app/index.html (decisão pura, sem window/DOM). */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const code = html.slice(html.indexOf('/*@@ELO-START@@*/'), html.indexOf('/*@@ELO-END@@*/'));
 const E = vm.runInContext(code + `;({ELO_MIN,ELO_MAX,ELO_LIMIT,ELO_DEFAULT,SF_LEVELS,LEVEL_ELOS,normalizeElo,isMaxElo,engineElo,
   levelForElo,msForElo,eloText,sfEloLabel,migrateBotElo})`, vm.createContext({Math, Number, isFinite, Infinity}));

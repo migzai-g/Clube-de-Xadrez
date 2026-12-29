@@ -4,7 +4,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const { StockfishEngine, createPool, parseInfoLine, toWhiteScore, sideToMove, depthTimeout, MAX_DEPTH } = require('../stockfish-engine');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const code = html.slice(html.indexOf('/*@@ENGINE-START@@*/'), html.indexOf('/*@@ENGINE-END@@*/'));
 const ctx = vm.createContext({console, Math, Date});
 const E = vm.runInContext(code + ';({ChessGame,gameFromFEN,findMoveByUci,moveToUci,applyMoveToGame,chooseBotMove})', ctx);

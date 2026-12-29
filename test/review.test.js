@@ -2,7 +2,7 @@
    Carrega o trecho ENGINE do app (decisão pura) e injeta o Stockfish de verdade pelo pool (processo `review`), sem Electron. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const { createPool } = require('../stockfish-engine');
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const code = html.slice(html.indexOf('/*@@ENGINE-START@@*/'), html.indexOf('/*@@ENGINE-END@@*/'));
 const ctx = vm.createContext({console, Math, Date});
 const E = vm.runInContext(code + ';({ChessGame,sanToMove,moveToUci,gameFromFEN,analyzeGameWithSearch,analyzePlyFromSearch,buildAnalysisReport,SF_ANALYSIS_DEPTH,SF_MULTIPV,ENGINE_SF,ANALYSIS_VERSION,sfScoreFromNext})', ctx);

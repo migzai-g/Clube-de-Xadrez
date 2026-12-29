@@ -2,7 +2,7 @@
    Extrai o trecho entre /*@@ENGINE-START@@*\/ e /*@@ENGINE-END@@*\/ de app/index.html
    e roda num contexto isolado do Node. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const code = html.slice(html.indexOf('/*@@ENGINE-START@@*/'), html.indexOf('/*@@ENGINE-END@@*/'));
 const ctx = vm.createContext({console, Math, Date});
 const E = vm.runInContext(code + ';({ChessGame,applyMoveToGame,fastClone,BOOK_ERRORS,OPENING_LIST,OPENING_CATS,sanToMove,chooseBotMove,currentOpening,bookContinuations})', ctx);

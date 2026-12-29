@@ -2,7 +2,7 @@
    Carrega o trecho ENGINE (regras, para o material insuficiente) e o trecho /*@@CLOCK-START@@*\/../*@@CLOCK-END@@*\/ de app/index.html
    num contexto isolado. O tempo é injetado (now()), então nada aqui espera de verdade. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const engine = cut('/*@@ENGINE-START@@*/', '/*@@ENGINE-END@@*/'), clockCode = cut('/*@@CLOCK-START@@*/', '/*@@CLOCK-END@@*/');
 const E = vm.runInContext(engine + clockCode + `;({ChessGame,gameFromFEN,TIME_PRESETS,parseTimeControl,normalizeTimeControl,pgnTimeControl,timeControlLabel,

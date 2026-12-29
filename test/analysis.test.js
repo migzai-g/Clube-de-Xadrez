@@ -1,7 +1,7 @@
 /* Testes da análise de partidas (sem dependências): node test/analysis.test.js
    Carrega o trecho do engine (onde fica o núcleo da análise) num contexto isolado do Node. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const code = html.slice(html.indexOf('/*@@ENGINE-START@@*/'), html.indexOf('/*@@ENGINE-END@@*/'));
 const ctx = vm.createContext({console, Math, Date});
 const E = vm.runInContext(code + `;({ChessGame,sanToMove,moveToUci,gameFromFEN,rootScores,analyzePosition,analyzePly,analyzePlies,

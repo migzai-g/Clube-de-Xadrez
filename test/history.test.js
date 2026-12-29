@@ -2,7 +2,7 @@
    Extrai o trecho entre /*@@HISTORY-START@@*\/ e /*@@HISTORY-END@@*\/ de app/index.html
    e roda com um localStorage falso. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
+const html = require('./load-app')();
 const code = html.slice(html.indexOf('/*@@HISTORY-START@@*/'), html.indexOf('/*@@HISTORY-END@@*/'));
 
 function makeStore(){
