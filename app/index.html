@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/terminal.css">
 <link rel="stylesheet" href="css/temas.css">
+<link rel="stylesheet" href="css/clube.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -55,7 +56,16 @@
             <button class="btn" id="flip-board" title="Girar tabuleiro (F)">⟲</button>
           </div>
         </div>
+      </div>
 
+      <div class="side">
+        <div class="panel">
+          <button class="btn-main" id="new-game">nova partida</button>
+          <button class="btn-main ghost" id="undo-move">↶ voltar jogada</button>
+          <button class="btn-main ghost" id="resign">desistir</button>
+          <div class="status-line" id="status">Sua vez — <b>brancas</b> jogam primeiro.</div>
+          <div class="status-line" id="move-comment" style="display:none;"></div>
+                </div>
         <div class="panel" id="opening-panel">
           <h3>abertura</h3>
           <div class="op-head">
@@ -67,20 +77,17 @@
           <div class="cap-label">continuações do livro</div>
           <div class="chips" id="op-chips"></div>
         </div>
-
         <div class="panel">
-          <h3>digitar um lance</h3>
-          <div class="move-input-row">
-            <input id="move-input" type="text" autocomplete="off" spellcheck="false" placeholder="Ex.: e4, Cf3, O-O, e7e5">
-            <button class="btn" id="move-input-go">jogar</button>
+          <h3>histórico</h3>
+          <div class="history" id="history">—</div>
+          <div class="hist-tools">
+            <button class="btn" id="copy-pgn">copiar pgn</button>
+            <button class="btn" id="copy-fen">copiar fen</button>
+            <button class="btn" id="save-pgn">baixar .pgn</button>
           </div>
-          <div class="input-msg" id="input-msg"></div>
         </div>
-      </div>
-
-      <div class="side">
-        <div class="panel">
-          <h3>modo de jogo</h3>
+        <details class="panel" open>
+          <summary>Partida</summary>
           <div class="row">
             <button class="btn active" id="mode-bot">vs bot</button>
             <button class="btn" id="mode-self">sozinho (2p)</button>
@@ -134,15 +141,26 @@
             <div class="level-hint" id="tc-hint"></div>
           </div>
 
-          <button class="btn-main" id="new-game">nova partida</button>
-          <button class="btn-main ghost" id="undo-move">↶ voltar jogada</button>
-          <button class="btn-main ghost" id="resign">desistir</button>
-          <div class="status-line" id="status">Sua vez — <b>brancas</b> jogam primeiro.</div>
-          <div class="status-line" id="move-comment" style="display:none;"></div>
-        </div>
-
-        <div class="panel">
-          <h3>opções</h3>
+</details>
+        <details class="panel" open>
+          <summary>Avaliação</summary>
+          <div class="evalbar-wrap">
+            <div class="evalbar" id="evalbar"><div class="evalbar-white" id="evalbar-white"></div><span class="evalbar-label" id="evalbar-label">0.0</span></div>
+          </div>
+          <canvas id="evalchart" width="264" height="90"></canvas>
+          <button class="btn-main alt" id="best-move">mostrar melhor jogada</button>
+          <div class="status-line" id="best-move-status" style="display:none;"></div>
+        </details>
+        <details class="panel" open>
+          <summary>Digitar um lance</summary>
+          <div class="move-input-row">
+            <input id="move-input" type="text" autocomplete="off" spellcheck="false" placeholder="Ex.: e4, Cf3, O-O, e7e5">
+            <button class="btn" id="move-input-go">jogar</button>
+          </div>
+          <div class="input-msg" id="input-msg"></div>
+        </details>
+        <details class="panel" open>
+          <summary>Opções</summary>
           <div class="toggle-row">
             <div class="cap-label">livro de aberturas do bot</div>
             <div class="row"><button class="btn active" id="opt-book">ligado</button></div>
@@ -158,20 +176,9 @@
             <div class="cap-label">sons</div>
             <div class="row"><button class="btn active" id="opt-sound">ligado</button></div>
           </div>
-        </div>
-
-        <div class="panel">
-          <h3>avaliação</h3>
-          <div class="evalbar-wrap">
-            <div class="evalbar" id="evalbar"><div class="evalbar-white" id="evalbar-white"></div><span class="evalbar-label" id="evalbar-label">0.0</span></div>
-          </div>
-          <canvas id="evalchart" width="264" height="90"></canvas>
-          <button class="btn-main alt" id="best-move">mostrar melhor jogada</button>
-          <div class="status-line" id="best-move-status" style="display:none;"></div>
-        </div>
-
-        <div class="panel">
-          <h3>capturadas</h3>
+        </details>
+        <details class="panel">
+          <summary>Capturadas</summary>
           <div class="cap-row">
             <div class="cap-label">você / brancas capturaram</div>
             <div class="captured" id="cap-white"></div>
@@ -180,17 +187,7 @@
             <div class="cap-label">oponente / pretas capturaram</div>
             <div class="captured" id="cap-black"></div>
           </div>
-        </div>
-
-        <div class="panel">
-          <h3>histórico</h3>
-          <div class="history" id="history">—</div>
-          <div class="hist-tools">
-            <button class="btn" id="copy-pgn">copiar pgn</button>
-            <button class="btn" id="copy-fen">copiar fen</button>
-            <button class="btn" id="save-pgn">baixar .pgn</button>
-          </div>
-        </div>
+        </details>
       </div>
     </div>
   </div>
