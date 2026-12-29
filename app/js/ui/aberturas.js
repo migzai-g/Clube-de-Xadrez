@@ -180,7 +180,9 @@ function oxSelect(id, opts){
 }
 function oxGoto(ply){
   const o = oxSelectedOpening(); if(!o || ox.train) return;
+  const prev = ox.ply;
   ox.ply = Math.max(0, Math.min(o.san.length, ply));
+  if(ox.ply!==prev) playSanSound(o.san[ox.ply-1]);
   oxRenderDetail();
 }
 
@@ -210,7 +212,7 @@ function oxOpponentMove(){
   T.lock = true; oxRenderDetail();
   setTimeout(()=>{
     if(tok!==ox.tok || !ox.train) return;
-    oxApplyUci(o.ucis[T.ply]);
+    if(oxApplyUci(o.ucis[T.ply])) playSanSound(o.san[T.ply-1], true);
     if(!oxCheckDone()){ T.lock = false; }
     oxRenderDetail();
   }, 420);
@@ -227,7 +229,7 @@ function oxSquareClick(r, c){
       if(moveToUci(m)===o.ucis[T.ply]){
         g.makeMove(m); T.last = m; T.ply++; T.mine++; T.wrong = null;
         T.msg = 'certo.'; T.msgCls = 'ok';
-        playSound(m.capture ? 'capture' : 'move');
+        playSanSound(o.san[T.ply-1]);
         if(oxCheckDone()){ oxRenderDetail(); return; }
         oxRenderDetail(); oxOpponentMove();
       } else {

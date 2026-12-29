@@ -321,7 +321,9 @@ historyEl.addEventListener('click', e=>{
 function gotoPly(idx){
   const max = timeline.length-1;
   idx = Math.max(0, Math.min(max, idx));
+  const changed = idx!==currentPlyIndex();
   viewIdx = (idx===max) ? null : idx;
+  if(changed) playSanSound(game.history[idx-1]);
   selected = null; legalTargets = [];
   updateUI();
 }

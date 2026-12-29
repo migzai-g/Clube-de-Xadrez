@@ -75,10 +75,10 @@ if(hasStockfish()){
 $('style-human').addEventListener('click', ()=>{ settings.style='human'; syncButtons(); });
 $('style-machine').addEventListener('click', ()=>{ settings.style='machine'; syncButtons(); });
 $('opt-book').addEventListener('click', ()=>{ settings.book = !settings.book; syncButtons(); });
-$('opt-sound').addEventListener('click', ()=>{ settings.sound = !settings.sound; syncButtons(); if(settings.sound) playSound('select'); });
+$('opt-sound').addEventListener('click', ()=>{ settings.sound = !settings.sound; syncButtons(); if(settings.sound) playSound('notify'); });
 $('not-pt').addEventListener('click', ()=>{ settings.notation='pt'; syncButtons(); updateUI(); if(openingsRendered) renderOpeningsTab(); });
 $('not-en').addEventListener('click', ()=>{ settings.notation='en'; syncButtons(); updateUI(); if(openingsRendered) renderOpeningsTab(); });
-$('new-game').addEventListener('click', newGame);
+$('new-game').addEventListener('click', ()=>{ newGame(); playSound('start'); });
 $('undo-move').addEventListener('click', undoMove);
 $('resign').addEventListener('click', resign);
 $('best-move').addEventListener('click', showBestMove);

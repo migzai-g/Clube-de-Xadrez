@@ -487,7 +487,9 @@ function rvRenderPly(){
 function rvEvalLabel(i){ const e = rvEvalAt(i); return e.final ? 'mate' : rvFmtEval(e.cp, e.mate); }
 function rvGoto(i){
   if(!rv.rec) return;
+  const prev = rv.ply;
   rv.ply = Math.max(0, Math.min(rv.rec.moves.length, i));
+  if(rv.ply!==prev) playSanSound(rv.rec.moves[rv.ply-1] && rv.rec.moves[rv.ply-1].san);
   rvRenderPly();
 }
 

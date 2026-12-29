@@ -11,8 +11,6 @@ function playMove(move, quiet){
   $('best-move-status').style.display='none';
   const piece = game.board[move.from.row][move.from.col];
   const capturedPiece = game.board[move.to.row][move.to.col] || (move.enPassantCapture ? {type:'p'} : null);
-  const wasCapture = !!move.capture;
-  const wasCastle = !!move.castle;
   const evalBefore = game.evaluate();
   const plyNumber = game.history.length+1;
   lastMove = {from:move.from, to:move.to};
@@ -32,7 +30,7 @@ function playMove(move, quiet){
     text = `<b>${esc(op.opening.name)}</b> (${op.opening.eco}). ` + text;
   }
   showMoveComment(text);
-  playMoveSound(wasCapture, wasCastle);
+  playMoveSound();
   updateUI();
   checkGameEnd();
 }
@@ -49,18 +47,11 @@ function maybeBotTurn(){
   }
 }
 
-function playMoveSound(wasCapture, wasCastle){
-  if(game.gameOver){
-    playSound('end');
-  } else if(game.isInCheck(game.turn)){
-    playSound('check');
-  } else if(wasCastle){
-    playSound('castle');
-  } else if(wasCapture){
-    playSound('capture');
-  } else {
-    playSound('move');
-  }
+/* o lance já foi feito: game.turn é o lado adversário de quem jogou */
+function playMoveSound(){
+  const opponent = mode==='bot' && game.turn===playerColor;
+  playSanSound(game.history[game.history.length-1], opponent);
+  if(game.gameOver && game.result!=='checkmate') setTimeout(()=>playSound('end'), 300);
 }
 
 function showPromotionModal(color){

@@ -154,6 +154,7 @@ function onSquareClick(r,c){
       renderBoard();
       return;
     }
+    if(game.isInCheck(game.turn) && !(selected.row===r && selected.col===c)) playSound('illegal');
     selected=null; legalTargets=[];
     renderBoard();
     return;
@@ -162,7 +163,6 @@ function onSquareClick(r,c){
   if(piece && piece.color===game.turn){
     selected = {row:r,col:c};
     legalTargets = game.legalMoves(r,c);
-    playSound('select');
     renderBoard();
   }
 }

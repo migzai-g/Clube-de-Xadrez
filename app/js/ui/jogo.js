@@ -90,7 +90,7 @@ function undoMove(){
   $('promo-modal').classList.remove('show');
   $('best-move-status').style.display='none';
   $('move-comment').style.display='none';
-  playSound('select');
+  playSound('move');
   updateUI();
   maybeBotTurn();   // ex.: jogando de pretas e desfez até antes do 1º lance das brancas
 }
@@ -127,6 +127,11 @@ function clockTick(){
   if(!clock || game.gameOver){ stopClockTimer(); return; }
   const f = clock.flagged();
   if(f){ handleFlag(f); return; }
+  const c = clock.running();
+  if(c && (mode==='self' || c===playerColor) && clock.remaining(c)<=10000){
+    clock.warned = clock.warned || {};
+    if(!clock.warned[c]){ clock.warned[c] = true; playSound('lowtime'); }
+  }
   renderClocks();
 }
 function handleFlag(color){
@@ -291,7 +296,7 @@ function submitTypedMove(){
     return;
   }
   const r = parseTypedMove(input.value);
-  if(r.error){ setInputMsg(r.error, 'err'); return; }
+  if(r.error){ playSound('illegal'); setInputMsg(r.error, 'err'); return; }
   input.value = '';
   setInputMsg('', '');
   selected = null; legalTargets = [];

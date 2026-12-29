@@ -221,7 +221,7 @@ function trResolve(kind, m, v){
   const outcome = kind === 'solution' ? 'solucao' : (good ? (tr.hintUsed ? 'dica' : 'acertou') : 'errou');
   let playedSan = null;
   if(m) playedSan = localSan(g.toAlgebraic(m, g.board[m.from.row][m.from.col], g.allLegalMoves(g.turn)));   // antes de mover
-  if(good){ g.makeMove(m); tr.last = {from:{...m.from}, to:{...m.to}}; playSound(m.capture ? 'capture' : 'move'); }
+  if(good){ g.makeMove(m); tr.last = {from:{...m.from}, to:{...m.to}}; playSanSound(playedSan + (g.isInCheck(g.turn) && !/[+#]/.test(playedSan) ? '+' : '')); }
   else if(m) tr.wrongSq = {row:m.to.row, col:m.to.col};
   const upd = leitnerApply(x, outcome, Date.now());
   MistakeStore.update(upd);
